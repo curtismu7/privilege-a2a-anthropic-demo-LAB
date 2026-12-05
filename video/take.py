@@ -370,7 +370,7 @@ def main():
                 page.wait_for_selector("#reel-review .reel__frame", timeout=90000); page.wait_for_selector("#who .who-hop", timeout=90000)
                 page.wait_for_function("!document.getElementById('send').disabled", timeout=120000); page.wait_for_timeout(800)
                 titles1 = page.eval_on_selector_all("#reel-review .reel__title", "els => els.map(e => e.textContent)")
-                answer1 = (page.inner_text("#messages .message.agent >> nth=-1") if page.locator("#messages .message.agent").count() else "").strip()
+                answer1 = (page.inner_text("#messages .message.agent:not(.greeting) >> nth=-1") if page.locator("#messages .message.agent:not(.greeting)").count() else "").strip()
                 log("part 1 / prompt 1 frames:", titles1, "| answer:", answer1[:160])
                 ok1 = "Send the message" in titles1 and "Tool result" in titles1 and bool(answer1) and "Request failed" not in answer1
                 result.update(part1_frames=titles1, part1_answer=answer1[:300])
@@ -384,7 +384,7 @@ def main():
                 redacted = page.evaluate("() => document.getElementById('trace').textContent.includes('REDACTED')")
                 popout(frame_sel("#reel-review", "Tool result"), "What came back", "p1_redacted", lines=["the email came back as [REDACTED:pii]"] if redacted else None)
                 log("part 1: redaction marker in trace:", redacted)
-                tag("#messages .message.agent >> nth=-1", "cm-answer1")
+                tag("#messages .message.agent:not(.greeting) >> nth=-1", "cm-answer1")
                 bubble("p1_answer", "#cm-answer1", prefer="right", lines=[first_sentence(answer1)])
                 page.evaluate("() => window.__cm.clear()")
                 # the refused question

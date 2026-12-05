@@ -32,7 +32,7 @@ test('on a narrow screen the trace stacks under the chat instead of disappearing
   assert.match(m[1], /grid-template-columns:minmax\(0,1fr\)/, 'one column that can shrink, so a phone does not scroll sideways');
   assert.ok(!page.includes('#tracePane{display:none}'), 'the panel is no longer hidden');
   assert.match(page, /@media\(max-width:850px\)\{body\{height:auto;min-height:100vh\}/, 'the whole page scrolls, so the trace is not stuck below the fold inside an inner scroller');
-  assert.match(page, /#messages\{min-height:11rem;max-height:60vh\}/, 'the chat reserves little height, so the trace follows it closely');
+  assert.match(page, /#messages\{flex:0 1 auto;min-height:11rem;max-height:60vh\}/, 'the chat reserves little height and grows only to its content (the greeting, 2026-12-05), so the trace follows it closely');
 });
 
 test('on a narrow screen the handoff scrolls the custodian and subagent block into view', () => {
