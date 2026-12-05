@@ -42,7 +42,7 @@ Failing tests first, then the lab's gate (`npm ci && npm test && npm run build &
 ## Superseded
 `test/promptMenu.test.ts`'s 2026-11 cases ("the example prompts sit behind a toggle that starts closed", "an empty chat says where the prompts went") are rewritten to this behaviour; `docs/DEMO-DRIVER-GUIDE.md` no longer points at an "Example prompts" panel. The released video (`privilege-a2a-anthropic-demo-lab-video-2026-11-24`) still shows the toggle and is not re-recorded.
 
-## Open item found while verifying (not changed here)
+## Open item found while verifying (not changed here; fixed by `docs/specs/2026-12-05-mock-model-free.md`)
 Typed text the lab cannot act on ("what's the weather") is not read back to a case and gets no question: in Mock the page posts `mode: "mock"`, and `/chat` uses the model-free heuristics only with a vertical profile, which this page never sends (`src/main-agent/index.ts`, `heuristic = ... && profile !== null`). So outside Story's two scripted questions every Mock question, typed or picked, takes the model path: with no model configured it ends in "Model not configured for MAIN_AGENT" (seen in the browser), and with a model key in `.env` it would send the text to that model (read from the code, not run: no key was used). That is a criterion 17 (mode honesty) and criterion 21 (text with nothing to act on asks) gap for a separate change with an engine entry point (`caseFor`, effort M).
 
 ## Evidence (2026-12-05)

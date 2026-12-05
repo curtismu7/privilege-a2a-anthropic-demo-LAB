@@ -100,7 +100,7 @@ forwards to the runtime with its own credential. The tab lights up each step fro
 (key masked) and what came back. A refusal (HTTP 400, 401, 403, 429) is shown as refused at the gateway; this app sees only the
 status, so confirm the reason in the gateway log.
 
-- **Mock (default):** with `AWS_AGENT_A2A_URL` blank the AWS agent is a local stand-in (`npm run aws-mock`, port 6885, part of
+- **Mock (default):** the AWS agent is a local stand-in (in Mock always, even when `AWS_AGENT_A2A_URL` is set: no token mint and no key are sent) (`npm run aws-mock`, port 6885, part of
   `npm run dev` and of the compose stack). It follows AgentCore's documented A2A contract (JSON-RPC `message/send` at the root, the
   reply in `result.artifacts[]`, the Agent Card, `GET /ping`, real HTTP statuses with a JSON-RPC error body): see
   <https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-a2a-protocol-contract.html>. The tab says it is
@@ -524,8 +524,13 @@ server-side guard after repeated network drops). Note the times from
 Settings are the lab's own `.env` beside `docker-compose.yml` (copy `config.example`, mode 600, gitignored). Never a
 shared settings file in another folder, and nothing from another project.
 
-- **Mock** = the model-free heuristics path. No model call, no provider key, fully offline; the delegation, the A2A hop
-  and the MCP tool call still run on the lab's own three processes. This is the default without a provider setting.
+- **Mock** = no model call and nothing off this machine, even with a provider key in `.env`. The concierge reads the text
+  (typed, a Try one chip, an All prompts card or Story) to one of its cases: the three A2A prompts and Story's "What can Bob Reyes
+  reach?", or the same subject in your own words. A case plays a SIMULATED run (`src/storyReplay.ts`: the same trace, "who" cards and
+  run record as a live run, each labelled simulated, built from the lab's seeded data); anything else, two subjects at once, or a request
+  to change access gets a question back and runs nothing (`src/mockChat.ts`, spec `docs/specs/2026-12-05-mock-model-free.md`). The AWS
+  card uses the local stand-in. API callers that send a vertical profile keep the model-free heuristics path (it delegates over A2A to
+  `WORKER_A2A_URL`). This is the default without a provider setting.
 - **Real** = the actual model call. The Mode dropdown in the top menu enables it only when a model provider is configured:
   `ANTHROPIC_API_KEY` (or the per-agent keys) for direct Anthropic, or a Privilege gateway through
   `ANTHROPIC_BASE_URL` (or `GEMINI_BASE_URL`, `GROQ_BASE_URL`) with `MAIN_AGENT_KEY` and `WORKER_AGENT_KEY`, and

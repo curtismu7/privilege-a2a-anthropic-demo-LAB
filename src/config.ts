@@ -162,6 +162,8 @@ export interface MainAgentConfig {
   chainA2aUrl: string;
   /** The gateway route of the AWS agent's Remote Agent app; with none set, the local stand-in's address. */
   awsAgentA2aUrl: string;
+  /** The local stand-in's address (src/aws-agent-mock). Mock always calls this one, never a live route. */
+  awsMockUrl: string;
   /** True while `awsAgentA2aUrl` is the local stand-in, so nothing in AWS is called. */
   awsAgentSimulated: boolean;
   /** Who the main agent's key is registered to in Privilege. Shown on the page; this process cannot verify it. */
@@ -195,6 +197,7 @@ export function mainAgentConfig(): MainAgentConfig {
     workerTraceUrl: value('WORKER_TRACE_URL', `http://127.0.0.1:${workerPort}/trace`),
     chainA2aUrl: value('CHAIN_A2A_URL'),
     awsAgentA2aUrl: value('AWS_AGENT_A2A_URL') || value('AWS_MOCK_URL', `http://127.0.0.1:${numberValue('AWS_MOCK_PORT', 6885)}/`),
+    awsMockUrl: value('AWS_MOCK_URL', `http://127.0.0.1:${numberValue('AWS_MOCK_PORT', 6885)}/`),
     awsAgentSimulated: !value('AWS_AGENT_A2A_URL'),
     awsAgentCustodian: value('AWS_AGENT_CUSTODIAN', 'Sample custodian'),
     awsAgentPf: awsAgentPfSettings(),
