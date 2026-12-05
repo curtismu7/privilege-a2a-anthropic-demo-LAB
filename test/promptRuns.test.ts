@@ -31,10 +31,10 @@ test('each prompt gets a numbered divider on the left and a numbered trace card 
   assert.match(page, /\.run-h\{position:sticky;top:0/, 'the prompt header stays visible while its trace scrolls');
 });
 
-test('while a run is in flight no second request starts: submit, the form and the example prompts all refuse', () => {
+test('while a run is in flight no second request starts: submit, the form, the Try one chips and the All prompts cards all refuse', () => {
   assert.ok(page.includes('async function submit(text,endpoint){if(inflight||!text.trim())return;lock(true);'));
   assert.ok(page.includes("if(inflight)return;const text=input.value.trim();"), 'Enter does not clear the typed text while busy');
-  assert.ok(page.includes("function lock(on){send.disabled=on;document.querySelectorAll('.prompts button').forEach(function(b){b.disabled=on})}"));
+  assert.ok(page.includes("function lock(on){send.disabled=on;document.querySelectorAll('.prompts button,.try-one button').forEach(function(b){b.disabled=on})}"));
   assert.ok(page.includes('signal:ctl.signal'), 'the request can be aborted');
   assert.ok(page.includes('if(ctl.signal.aborted)return;'), 'an aborted run does not report an error');
   assert.ok(page.includes('if(inflight===ctl){inflight=null;lock(false);input.focus()}'), 'a stale run cannot unlock a newer one');

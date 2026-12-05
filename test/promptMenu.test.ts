@@ -6,24 +6,29 @@ import { renderPage } from '../src/main-agent/ui.js';
 
 const page = renderPage();
 
-test('the example prompts sit behind a toggle that starts closed, so they are not in your face', () => {
-  const toggle = page.indexOf('<button type="button" class="prompt-toggle" id="prompt-toggle" aria-expanded="false" aria-controls="prompts">');
+// Superseded 2026-12-05 (criterion 21, spec docs/specs/2026-12-05-chat-agent-driver.md): the prompts no longer sit behind a closed toggle. The concierge
+// greets the visitor, and the prompts are in view as Try one chips and the All prompts cards, each sending at once. Behaviour in a real DOM: web/src/chatAgentDriver.test.js.
+test('the prompts are in view: Try one chips, then the All prompts cards, then the type box; no toggle', () => {
+  const tryOne = page.indexOf('<div class="try-one" id="try-one"');
   const list = page.indexOf('<div class="prompts" id="prompts"');
-  assert.ok(toggle > 0 && list > toggle, 'the toggle comes first, then the list');
-  assert.match(page.slice(list, page.indexOf('>', list)), /\shidden$/, 'the list starts hidden');
-  assert.ok(page.includes('[hidden]{display:none!important}'), 'hidden really hides it');
+  const form = page.indexOf('<form id="form">');
+  assert.ok(tryOne > 0 && list > tryOne && form > list, 'Try one, then All prompts, then the form');
+  assert.doesNotMatch(page.slice(list, page.indexOf('>', list)), /hidden/, 'the list is not hidden');
+  assert.ok(!page.includes('prompt-toggle'), 'no toggle');
+  assert.ok(!page.includes('setPrompts'), 'nothing opens or closes the list');
+  assert.ok(page.includes('>Try one<') && page.includes('>All prompts<'), 'both lists say what they are');
 });
 
-test('opening and closing: the toggle flips aria-expanded, Escape closes it, and picking a prompt closes it so the answer gets the room', () => {
-  assert.ok(page.includes("function setPrompts(open){promptList.hidden=!open;promptToggle.setAttribute('aria-expanded',String(open))}"));
-  assert.ok(page.includes("promptToggle.addEventListener('click',()=>setPrompts(promptList.hidden))"));
-  assert.ok(page.includes("if(event.key==='Escape'&&!promptList.hidden){setPrompts(false);promptToggle.focus()}"));
-  assert.ok(page.includes("button.addEventListener('click',()=>{setPrompts(false);if(button.dataset.help){bubble('agent',injectionHelp);return}void submit("));
+test('a chip and a card both send through submit(); the How-to card sends nothing', () => {
+  assert.ok(page.includes("button.addEventListener('click',()=>{if(button.dataset.help){bubble('agent',injectionHelp);return}void submit("));
   for (const source of [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1] ?? '')) assert.doesNotThrow(() => new Function(source));
 });
 
-test('an empty chat says where the prompts went', () => {
-  assert.match(page, /#messages:empty::before\{content:"AirGuard Airlines is a fictional airline\. Open Example prompts below, or type your own question\."/);
+test('the chat never starts empty: the concierge greets on load and after Reset, and the old empty-chat placeholder is gone', () => {
+  assert.ok(!page.includes('#messages:empty::before'), 'the greeting replaces the placeholder');
+  assert.ok(page.includes("function greet(){"), 'one greeting function');
+  const reset = page.slice(page.indexOf('function resetAll(){'), page.indexOf('function lock(on)'));
+  assert.ok(reset.indexOf("messages.textContent=''") < reset.indexOf('greet()'), 'Reset clears, then greets');
 });
 
 test('the shell bar wraps at 600px and the top menu may shrink to the screen, so a 360px phone does not scroll sideways', () => {
@@ -32,4 +37,10 @@ test('the shell bar wraps at 600px and the top menu may shrink to the screen, so
   assert.match(css, /\.shell-bar \.top-menu \{ max-width: 100%; \}/);
   assert.match(css, /@media \(max-width: 600px\)/);
   assert.match(readFileSync(new URL('../web/src/top-menu/top-menu.css', import.meta.url), 'utf8'), /\.top-menu__row \{[^}]*flex-wrap: wrap/);
+});
+
+test('the recorded take never reads the greeting as an answer: a failed run leaves an error message, not a second agent message', () => {
+  const take = readFileSync(new URL('../video/take.py', import.meta.url), 'utf8');
+  assert.ok(take.includes('#messages .message.agent:not(.greeting) >> nth=-1'));
+  assert.ok(!/#messages \.message\.agent(?!:not\(\.greeting\))/.test(take), 'every answer read skips the greeting');
 });

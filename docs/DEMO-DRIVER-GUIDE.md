@@ -29,8 +29,10 @@ real data.
 
 ## What to ask, and what each proves
 
-Use the **Example prompts** panel — each card states what it proves. The
-three:
+Pick a **Try one** chip, or a card in the **All prompts** list under the
+concierge's greeting; each sends at once, and each card states what it proves
+(2026-12-05: the prompts are always in view; the old "Example prompts"
+toggle is gone, though the 2026-11-24 video still shows it). The three:
 
 1. **"Review access on passenger-records-db"** — the A2A hand-off end to end, and
    the AI Guard block. Expect: the concierge hands off to the analyst agent;
