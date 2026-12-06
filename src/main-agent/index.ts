@@ -6,7 +6,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { describeMode, mainAgentConfig, viaGateway } from '../config.js';
 import { healthDocument, realAvailable } from '../health.js';
 import { parseProfile, parseUserName, withLabels, type Profile } from '../profile.js';
-import { systemPromptFor, toolChoiceFor } from './prompts.js';
+import { delegateAnyway, MAIN_TOOL_CHOICE, systemPromptFor } from './prompts.js';
 import { stripUnsourcedScope, textOfTurn } from './scopeFilter.js';
 import { buildWorkerClient } from './a2a-client.js';
 import { MAIN, maskKey, pretty, runChain } from './chain.js';
@@ -443,7 +443,7 @@ app.post('/chat', async (req: Request, res: Response) => {
           max_tokens: MAX_OUTPUT_TOKENS,
           system: systemPrompt,
           tools: [delegateTool],
-          tool_choice: toolChoiceFor(round, delegateTool.name),
+          tool_choice: MAIN_TOOL_CHOICE,
           messages,
         });
         abortActiveModelStream = () => stream.controller.abort();
@@ -452,12 +452,11 @@ app.post('/chat', async (req: Request, res: Response) => {
         const roundText = textOfTurn(response.content);
         sendSse(res, 'trace', { kind: 'model', from: 'main', to: 'main', text: `main agent · ${config.model}`, tokens: tokenCounts(response), at: at() });
 
-        // With a vertical profile every question is a data question for its specialist. The local model
-        // sometimes answers in text instead (a refusal, or the delegation written out), which ends the run with
-        // nothing delegated. Delegate the user's question as asked, say so, and keep the history valid.
-        const answeredWithoutDelegating = round === 0 && profile !== null
-          && (response.stop_reason === 'end_turn' || response.stop_reason === 'max_tokens')
-          && !response.content.some(block => block.type === 'tool_use');
+        // Every answer needs analyst data behind it, and tool choice is auto (forced tool use is a 400 on the
+        // 5.5 models). A first turn that answers in text instead (a guess, or the delegation written out, which
+        // the local model sometimes does) would end the run with nothing delegated. Delegate the user's question
+        // as asked, say so, and keep the history valid.
+        const answeredWithoutDelegating = delegateAnyway(round, response.stop_reason, response.content);
         if (answeredWithoutDelegating) {
           sendSse(res, 'trace', { kind: 'fallback', from: 'main', to: 'main', text: 'main agent did not delegate; delegating the question as asked', detail: roundText.slice(0, 400), at: at() });
           const forced = { type: 'tool_use', id: 'fallback-delegate', name: DELEGATE_TOOL.name, input: { question: message } } as Anthropic.ToolUseBlock;
