@@ -17,12 +17,12 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 async function settle() { for (let k = 0; k < 20; k += 1) await flush(); }
 
 /** fetch: /status answers JSON; /chat and /aws-agent answer a one-token SSE stream, held open until release() when hold is set. */
-function stubFetch({ hold = false } = {}) {
+function stubFetch({ hold = false, frames: given } = {}) {
   let release;
   const gate = hold ? new Promise((r) => { release = r; }) : Promise.resolve();
   const fn = vi.fn(async (url, init) => {
     if (url === "/status") return { ok: true, json: async () => ({ viaGateway: false, mode: "offline", mainModel: "m", bearerOnA2A: false }) };
-    const frames = ["event: token\ndata: {\"text\":\"an answer\"}\n\n", "event: done\ndata: {\"sessionId\":\"s1\"}\n\n"];
+    const frames = given || ["event: token\ndata: {\"text\":\"an answer\"}\n\n", "event: done\ndata: {\"sessionId\":\"s1\"}\n\n"];
     const enc = new TextEncoder();
     let i = 0;
     return { ok: true, status: 200, body: { getReader: () => ({ read: async () => {
@@ -36,7 +36,7 @@ function stubFetch({ hold = false } = {}) {
 
 let pendingFetch = null;
 function load() {
-  const dom = new JSDOM(`<!doctype html><body><div class="status-strip"><span class="banner"></span><span id="mode"></span><span id="model"></span><span id="worker"></span></div>${MAIN}<details id="run-obs-drawer"></details></body>`, { runScripts: "outside-only", url: "http://localhost/" });
+  const dom = new JSDOM(`<!doctype html><body><div class="status-strip"><span class="banner">SIMULATED: a local simulation.</span><span id="mode"></span><span id="model"></span><span id="worker"></span></div>${MAIN}<details id="run-obs-drawer"></details></body>`, { runScripts: "outside-only", url: "http://localhost/" });
   win = dom.window; document = win.document;
   win.fetch = pendingFetch; win.TextDecoder = TextDecoder; win.jsonPaneIfJson = () => {};
   win.eval(CHAT_SCRIPT);
@@ -137,5 +137,46 @@ describe("the prompts are in view and send at once", () => {
     $("input").value = "  who can see the crew roster?  ";
     $("form").dispatchEvent(new win.Event("submit", { cancelable: true })); await settle();
     expect(f.sent()).toEqual([["/chat", "who can see the crew roster?"]]);
+  });
+});
+
+// Mock reads text it cannot act on to a question back from the concierge (spec docs/specs/2026-12-05-mock-model-free.md): the server answers with one
+// `question` event and runs nothing. The page shows it as an agent turn, draws no trace hop and does not open the run record (no paad:run-done).
+describe("a question back from the concierge is an agent turn that runs nothing", () => {
+  const QUESTION = "event: question\ndata: {\"text\":\"I can review access here. Which one: passenger-records-db, Carol Nguyen or Erin Walsh?\"}\n\n";
+
+  test("the question shows as an agent message, the trace holds no hop, and the run record is not refreshed", async () => {
+    stubFetch({ frames: [QUESTION] }); load(); await settle();
+    const done = vi.fn(); const ended = vi.fn();
+    win.addEventListener("paad:run-done", done); win.addEventListener("paad:run-end", (e) => ended(e.detail));
+    $("input").value = "what's the weather";
+    $("form").dispatchEvent(new win.Event("submit", { cancelable: true })); await settle();
+    const last = [...$("messages").querySelectorAll(".message")].pop();
+    expect(last.className).toBe("message agent question");
+    expect(last.textContent).toMatch(/Which one/);
+    expect($("trace").querySelectorAll(".trace.handoff, .trace.delegate, .trace.model")).toHaveLength(0);
+    expect($("trace").textContent).toMatch(/Nothing ran/);
+    expect(done).not.toHaveBeenCalled();
+    expect(ended).toHaveBeenCalledWith({ ok: true });
+    expect([...chips(), ...cards(), $("send")].every((b) => !b.disabled)).toBe(true);
+  });
+});
+
+// The status strip says what the current mode runs: /status answers for the mode, and the page reads it again after every switch, so Mock never says LIVE.
+describe("the status strip follows the mode", () => {
+  test("a LIVE banner from Real goes back to SIMULATED when the header switches to Mock", async () => {
+    const answers = [{ viaGateway: true, mode: "x", mainModel: "m", bearerOnA2A: true, awsAgent: { simulated: false } }, { viaGateway: false, mode: "Mock: no model call", mainModel: "simulated", bearerOnA2A: false, awsAgent: { simulated: true } }];
+    let calls = 0;
+    pendingFetch = vi.fn(async (url) => { if (url === "/status") { const a = answers[Math.min(calls, 1)]; calls += 1; return { ok: true, json: async () => a }; } throw new Error("no run here"); });
+    load(); await settle();
+    const banner = document.querySelector(".status-strip .banner");
+    expect(banner.dataset.state).toBe("live");
+    expect(banner.textContent).toMatch(/^LIVE/);
+    win.dispatchEvent(new win.CustomEvent("paad:mode", { detail: { mode: "mock" } })); await settle();
+    expect(calls).toBe(2);
+    expect(banner.dataset.state).toBeUndefined();
+    expect(banner.textContent).toBe("SIMULATED: a local simulation.");
+    expect($("model").textContent).toBe("simulated");
+    expect($("worker").textContent).toBe("A2A local");
   });
 });

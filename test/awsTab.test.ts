@@ -88,7 +88,9 @@ test('the refused-call button sends refusal:true, and the banner under the shell
   assert.match(AWS_PANEL_HTML, /id="aws-refuse"/);
   assert.ok(AWS_TAB_SCRIPT.includes('refusal:true'));
   assert.match(page, /<span class="banner" role="note">SIMULATED:/, 'the static default stays honest for an offline run');
-  assert.match(page, /if\(s\.viaGateway\)\{const b=document\.querySelector\('\.status-strip \.banner'\)/);
+  // 2026-12-05: /status answers for the current mode and the page reads it again after every switch, so the banner is set both ways
+  // (web/src/chatAgentDriver.test.js runs it: LIVE in Real through a gateway, back to SIMULATED in Mock).
+  assert.match(page, /const b=document\.querySelector\('\.status-strip \.banner'\);if\(b\)\{if\(s\.viaGateway\)\{/);
   assert.match(page, /LIVE: model calls go through your Privilege gateway/);
 });
 

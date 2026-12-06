@@ -5,13 +5,13 @@ import Anthropic from '@anthropic-ai/sdk';
 
 import { describeMode, mainAgentConfig, viaGateway } from '../config.js';
 import { healthDocument, realAvailable } from '../health.js';
-import { parseMode, parseProfile, parseUserName, withLabels, type Profile } from '../profile.js';
+import { parseProfile, parseUserName, withLabels, type Profile } from '../profile.js';
 import { systemPromptFor, toolChoiceFor } from './prompts.js';
 import { stripUnsourcedScope, textOfTurn } from './scopeFilter.js';
 import { buildWorkerClient } from './a2a-client.js';
 import { MAIN, maskKey, pretty, runChain } from './chain.js';
 import { maskTokenView, runAwsAgent } from './awsAgent.js';
-import { REFUSAL_DEMO_CREDENTIAL } from '../aws-refusal.js';
+import { MOCK_STAND_IN_CREDENTIAL, REFUSAL_DEMO_CREDENTIAL } from '../aws-refusal.js';
 import { createPfTokenProvider } from './pfToken.js';
 import { KIND_REFS, TOKEN_REFS } from './reelRefs.js';
 import { describeToken } from './tokenView.js';
@@ -20,7 +20,8 @@ import { shelfInfo } from '../shelfLink.js';
 import { labAllowedHosts, sameOriginGuard } from '../originGuard.js';
 import { beginRun, runObservability, type RunKind, type RunRecorder, type TraceLike } from '../runObs.js';
 import { storyResponse } from '../story.js';
-import { playSimulated, simulatedRun } from '../storyReplay.js';
+import { playSimulated, simulatedRunFor } from '../storyReplay.js';
+import { caseFor, chatPath, isMock } from '../mockChat.js';
 import { parseBedrockBody, simulateBedrock } from '../bedrockSim.js';
 
 /** The token counts a model call reported, for the trace. Absent when the provider sent none. */
@@ -73,20 +74,23 @@ app.get('/api/shelf', (_req: Request, res: Response) => {
   res.json(shelfInfo());
 });
 app.get('/status', (_req: Request, res: Response) => {
+  // In Mock no model is called and nothing leaves this machine, whatever is configured (criterion 17), so the status strip and the AWS tab, which
+  // read this, must not say live or name a model. The page reads it again after every mode switch (paad:mode). Real is unchanged.
+  const mock = uiMode === 'mock';
   res.json({
-    mode: describeMode('MAIN_AGENT'),
-    viaGateway: viaGateway('MAIN_AGENT'),
-    mainModel: config.model,
+    mode: mock ? 'Mock: no model call' : describeMode('MAIN_AGENT'),
+    viaGateway: !mock && viaGateway('MAIN_AGENT'),
+    mainModel: mock ? 'simulated' : config.model,
     worker: config.workerA2aUrl,
-    bearerOnA2A: Boolean(config.bearer),
+    bearerOnA2A: !mock && Boolean(config.bearer),
     chain: config.chainA2aUrl || null,
     // The Custodian to AWS agent tab: whether the AWS agent is the local stand-in, and who the key is registered to (display only).
-    awsAgent: { simulated: config.awsAgentSimulated, custodian: config.awsAgentCustodian },
+    awsAgent: { simulated: mock || config.awsAgentSimulated, custodian: config.awsAgentCustodian },
   });
 });
 
-// Rule 19 (mode toggle): Mock = the model-free heuristics path (no model call, fully offline),
-// Real = the actual model call through the configured provider. This server has no runtime
+// Rule 19 (mode toggle): Mock = no model call and nothing off this machine (src/mockChat.ts reads the text to a case and plays its simulated run, or asks
+// a question; a vertical-profile API call keeps the model-free heuristics path), Real = the actual model call through the configured provider. This server has no runtime
 // provider switch (the client is built from env at boot), so Real is offered when a model
 // client is configured; switching stores the choice as the UI default and /chat honours it.
 // A /chat body that names a mode explicitly (API callers) always wins over the stored default.
@@ -128,7 +132,7 @@ app.post('/api/mode', (req: Request, res: Response) => {
   res.json({ ok: true, mode: uiMode });
 });
 
-interface ChatRequestBody { message?: unknown; sessionId?: unknown; vertical?: unknown; agentName?: unknown; specialistName?: unknown; tools?: unknown; subtaskHint?: unknown; mode?: unknown; story?: unknown }
+interface ChatRequestBody { message?: unknown; sessionId?: unknown; vertical?: unknown; agentName?: unknown; specialistName?: unknown; tools?: unknown; subtaskHint?: unknown; mode?: unknown }
 const conversations = new Map<string, Anthropic.MessageParam[]>();
 
 // Rule 27: the run each response belongs to; every trace event sent to the page is also noted for the run-observability record.
@@ -266,6 +270,10 @@ app.post('/aws-agent', async (req: Request, res: Response) => {
   const raw = (req.body as { message?: unknown }).message;
   const message = typeof raw === 'string' ? raw.trim() : '';
   const refusalDemo = (req.body as { refusal?: unknown }).refusal === true;
+  // Mock never leaves this machine: the local stand-in answers, with no token mint and a placeholder in place of the key, even when a live route is configured (criterion 17).
+  const mock = isMock(req.body as { mode?: unknown }, uiMode);
+  const url = mock ? config.awsMockUrl : config.awsAgentA2aUrl;
+  const simulated = mock || config.awsAgentSimulated;
   if (!message || message.length > MAX_AWS_MESSAGE) {
     res.status(400).json({ error: `message is required (at most ${MAX_AWS_MESSAGE} characters)` });
     return;
@@ -276,17 +284,17 @@ app.post('/aws-agent', async (req: Request, res: Response) => {
     'Cache-Control': 'no-cache, no-transform',
     Connection: 'keep-alive',
   });
-  startRun(res, 'aws-agent');
+  startRun(res, 'aws-agent', mock ? 'mock' : uiMode);
   const startedAt = Date.now();
   const at = () => `${((Date.now() - startedAt) / 1000).toFixed(1)}s`;
   const abort = new AbortController();
   res.on('close', () => { if (!res.writableEnded) abort.abort(); });
 
   try {
-    let bearer = config.bearer;
+    let bearer = mock ? MOCK_STAND_IN_CREDENTIAL : config.bearer;
     if (refusalDemo) {
       bearer = REFUSAL_DEMO_CREDENTIAL;
-    } else if (awsAgentToken && !config.awsAgentSimulated) {
+    } else if (awsAgentToken && !simulated) {
       // A live run asks PingFederate for a fresh token, so the trace shows the mint (decoded; the secret masked, the token never raw).
       const minting = Date.now();
       bearer = await awsAgentToken({ fresh: true });
@@ -301,10 +309,10 @@ app.post('/aws-agent', async (req: Request, res: Response) => {
       }
     }
     const answer = await runAwsAgent({
-      url: config.awsAgentA2aUrl,
+      url,
       bearer,
       message,
-      simulated: config.awsAgentSimulated,
+      simulated,
       refusalDemo,
       signal: abort.signal,
       emit: event => sendSse(res, 'trace', { ...event, at: at() }),
@@ -367,9 +375,10 @@ app.post('/chat', async (req: Request, res: Response) => {
   const requestedSession = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
   const sessionId = requestedSession.length > 0 && requestedSession.length <= 128 ? requestedSession : randomUUID();
   const traceId = randomUUID();
-  // Model-free path: the header toggle (or the request body) picks it; a vertical profile is still required
-  // because heuristics delegates by vertical. Real = the actual model call.
-  const heuristic = (parseMode(body) === 'heuristics' || (uiMode === 'mock' && body.mode === undefined)) && profile !== null;
+  // Which path runs (src/mockChat.ts): heuristics = model-free delegation by vertical (API callers with a profile); mock = the page's Mock, no model and
+  // nothing off this machine; real = the actual model call.
+  const path = chatPath(body, uiMode, profile !== null);
+  const heuristic = path === 'heuristics';
   // A vertical change must not reuse another vertical's history.
   const conversationKey = profile ? `${sessionId}:${profile.vertical}` : sessionId;
   const systemPrompt = systemPromptFor(profile, parseUserName(body));
@@ -382,20 +391,24 @@ app.post('/chat', async (req: Request, res: Response) => {
     'Cache-Control': 'no-cache, no-transform',
     Connection: 'keep-alive',
   });
-  startRun(res, 'chat');
 
-  // Story mode, offline Mock: no model key means no live run to show, so the two scripted questions get a SIMULATED run (src/storyReplay.ts). Only when the page says Story
-  // is on; anything else, including Demo mode, takes the path below unchanged.
-  if (body.story === true && uiMode === 'mock' && !realModelConfigured() && !heuristic) {
-    const simulated = simulatedRun(message);
-    if (simulated) {
-      let closed = false;
-      res.on('close', () => { closed = true; });
-      await playSimulated(simulated, sessionId, (event, payload) => sendSse(res, event, payload), () => closed || res.destroyed);
-      if (!res.writableEnded) res.end();
+  // Mock (criterion 17 and 21): one handler for typed and picked text, Story included. A case gets its SIMULATED run (src/storyReplay.ts); anything
+  // else gets a question back from the concierge, which is an agent turn: no run record, no trace, nothing delegated. Never a default case.
+  if (path === 'mock') {
+    const read = caseFor(message);
+    if ('question' in read) {
+      sendSse(res, 'question', { text: read.question });
+      res.end();
       return;
     }
+    startRun(res, 'chat', 'mock');
+    let closed = false;
+    res.on('close', () => { closed = true; });
+    await playSimulated(simulatedRunFor(read.case, message), sessionId, (event, payload) => sendSse(res, event, payload), () => closed || res.destroyed);
+    if (!res.writableEnded) res.end();
+    return;
   }
+  startRun(res, 'chat');
 
   const startedAt = Date.now();
   const at = () => `${((Date.now() - startedAt) / 1000).toFixed(1)}s`;

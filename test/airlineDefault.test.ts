@@ -95,7 +95,7 @@ test('the hostile payload (the AI Guard demo) names a seeded user and the airlin
 test('the default questions and the Story questions are the airline ones, the two agents work for AirGuard Airlines, and the airlines vertical is untouched', () => {
   assert.ok(read('src/main-agent/ui.ts').includes('Review access on passenger-records-db'), 'the page default question');
   assert.ok(read('web/src/storyScript.js').includes("'Review access on passenger-records-db'"), 'the Story question');
-  assert.ok(read('src/storyReplay.ts').includes("'Review access on passenger-records-db'"), 'the scripted blocked question');
+  assert.ok(read('src/mockChat.ts').includes("'Review access on passenger-records-db'"), 'the Mock case for the scripted blocked question (2026-12-05: moved from src/storyReplay.ts)');
   assert.ok(read('video/take.py').includes('Review access on passenger-records-db'), 'the video script question');
   assert.match(read('src/main-agent/prompts.ts'), /access-review concierge for AirGuard Airlines, a fictional airline/);
   assert.match(read('src/worker-agent/index.ts'), /access-review analyst for AirGuard Airlines, a fictional airline/);

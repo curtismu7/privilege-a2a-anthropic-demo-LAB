@@ -175,15 +175,18 @@ function setState(id,state,word){
   el.dataset.state=state;document.getElementById('aws-s-'+id).textContent=word||WORDS[state];
 }
 function resetFlow(){IDS.forEach(function(id){setState(id,'idle')})}
-fetch('/status').then(function(r){return r.json()}).then(function(s){
+// /status answers for the current mode (Mock always uses the stand-in), so the route note is read again after every mode switch, and every line is set both ways.
+var refuseNoteLive=document.getElementById('aws-refuse-note').textContent,subGatewayLive=document.getElementById('aws-sub-gateway').textContent;
+var routeSeq=0;function loadRoute(){var seq=++routeSeq;fetch('/status').then(function(r){return r.json()}).then(function(s){if(seq!==routeSeq)return;
   var info=s.awsAgent||{};simulated=Boolean(info.simulated);
   document.getElementById('aws-name-custodian').textContent=info.custodian||'Custodian';
   document.getElementById('aws-mode').textContent=simulated
     ?'SIMULATED: no Privilege gateway and no AWS in this run. The AWS agent is a local stand-in. Set AWS_AGENT_A2A_URL to your gateway route to go live.'
     :'LIVE route: the call goes to your Privilege gateway, which forwards it to the AWS agent. The answer is the AWS agent\'s own.';
-  if(simulated)document.getElementById('aws-refuse-note').textContent='Sends the first suggested question with a deliberately invalid credential. In this simulated run the local stand-in refuses it, not a gateway.';
-  if(simulated)document.getElementById('aws-sub-gateway').textContent='Not in the path in this run: the stand-in is called directly. A live run goes through the gateway.';
-}).catch(function(){document.getElementById('aws-mode').textContent='Could not read the route settings from the main agent.'});
+  document.getElementById('aws-refuse-note').textContent=simulated?'Sends the first suggested question with a deliberately invalid credential. In this simulated run the local stand-in refuses it, not a gateway.':refuseNoteLive;
+  document.getElementById('aws-sub-gateway').textContent=simulated?'Not in the path in this run: the stand-in is called directly. A live run goes through the gateway.':subGatewayLive;
+}).catch(function(){document.getElementById('aws-mode').textContent='Could not read the route settings from the main agent.'})}
+loadRoute();window.addEventListener('paad:mode',loadRoute);
 
 var trace=document.getElementById('aws-trace'),answer=document.getElementById('aws-answer'),form=document.getElementById('aws-form'),input=document.getElementById('aws-input'),send=document.getElementById('aws-send');
 function wireBlock(label,body){
