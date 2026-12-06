@@ -28,11 +28,19 @@ finding. Never invent records, amounts, dates, or outcomes. Do not add claims ab
 }
 
 /**
- * The first model turn of each question must call the delegate tool, so an answer
- * always has analyst data behind it. Later turns (after a delegation) may answer freely.
+ * Tool choice is auto on every turn: forced tool use (`{ type: 'tool' }`) returns a 400 on the 5.5 models.
+ * Every answer still has analyst data behind it, because a first turn that answers in text is delegated
+ * as asked (`delegateAnyway`).
  */
-export function toolChoiceFor(round: number, toolName: string): { type: 'tool'; name: string; disable_parallel_tool_use: true } | { type: 'auto'; disable_parallel_tool_use: true } {
+export const MAIN_TOOL_CHOICE = { type: 'auto', disable_parallel_tool_use: true } as const;
+
+/**
+ * True when the first model turn of a question ended without calling a tool (it answered in text, or ran out
+ * of room): the caller then delegates the user's question as asked. Later turns, after a delegation, may
+ * answer freely, and a refusal is never rewritten into a delegation.
+ */
+export function delegateAnyway(round: number, stopReason: string | null, content: ReadonlyArray<{ type: string }>): boolean {
   return round === 0
-    ? { type: 'tool', name: toolName, disable_parallel_tool_use: true }
-    : { type: 'auto', disable_parallel_tool_use: true };
+    && (stopReason === 'end_turn' || stopReason === 'max_tokens')
+    && !content.some(block => block.type === 'tool_use');
 }
