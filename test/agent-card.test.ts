@@ -13,4 +13,6 @@ test('analyst card advertises one skill per tool and declares bearer security', 
   assert.ok(card.skills.every(s => (s.examples?.length ?? 0) > 0));
   assert.deepEqual(card.security, [{ pingone: [] }]);
   assert.equal(card.securitySchemes?.pingone?.type, 'http');
+  assert.equal((card.securitySchemes?.pingone as { description?: string }).description, 'PingOne-issued access token for the calling user, validated at the AI Gateway.');
+  assert.doesNotMatch((card.securitySchemes?.pingone as { description?: string }).description ?? '', /Privilege gateway|Agent Gateway|Procyon/);
 });

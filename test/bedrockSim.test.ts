@@ -27,6 +27,14 @@ test('the nine scenarios are exactly the spec table, with the button ids Story p
   assert.deepEqual(BEDROCK_SCENARIOS.map((s) => s.id), ['apikey', 'own', 'mantle', 'same', 'cross', 'wrong-ext', 'denied', 'fail-closed', 'fail-open']);
 });
 
+test('visitor-facing Bedrock evidence uses the AI Gateway product name', () => {
+  for (const id of BEDROCK_SCENARIOS.map(s => s.id)) {
+    const text = JSON.stringify(run(id));
+    assert.doesNotMatch(text, /Privilege gateway|Agent Gateway|Procyon/, id);
+  }
+  assert.match(run('own').events[0]?.text ?? '', /AI Gateway/);
+});
+
 test('apikey: IAM off, a stored Bedrock API key is injected, no STS step, the model answers', () => {
   const r = run('apikey');
   assert.equal(r.outcome, 'answered');

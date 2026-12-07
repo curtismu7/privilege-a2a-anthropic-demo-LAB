@@ -43,7 +43,7 @@ test('the island sends exactly { source } to POST /api/mode and paints the dropd
 test('the page is named A2A with remote agents; the nav and panels use the ShellBar ids', () => {
   assert.match(page, /<title>A2A with remote agents — Privilege A2A<\/title>/);
   assert.match(page, /<h1 class="page-title">A2A with remote agents<\/h1>/);
-  assert.match(page, /id="panel-aws"[^>]*aria-labelledby="nav-aws"/);
+  assert.match(page, /id="panel-aws"[^>]*aria-label="Custodian to AWS agent"/);
   const shell = readFileSync(join(packageDirectory, 'web/src/Shell.jsx'), 'utf8');
   assert.match(shell, /id: "aws", label: "Custodian to AWS agent"/);
   assert.ok(!/Access review/i.test(page.replace(/Review access on passenger-records-db|cloud access review/gi, '')), 'no Access review wording left');

@@ -84,7 +84,7 @@ export function createAwsAgentMockApp(options: AwsMockOptions = {}): Express {
       'SIMULATED reply from the AWS agent. This is a local stand-in; no AWS account or runtime was called.',
       '',
       `I am the Cloud Access Agent. I review who and what holds access to the cloud resources of ${AIRLINE.name}, a fictional airline, and I speak A2A (JSON-RPC message/send).`,
-      'In a live run I would be the agent hosted in AWS on Amazon Bedrock AgentCore, reached through your Privilege gateway; here I am running as a small local process so the demo works offline.',
+      'In a live run I would be the agent hosted in AWS on Amazon Bedrock AgentCore, reached through your AI Gateway; here I am running as a small local process so the demo works offline.',
     ].join('\n') : [
       'SIMULATED reply from the AWS agent. This is a local stand-in; no AWS account or runtime was called.',
       '',

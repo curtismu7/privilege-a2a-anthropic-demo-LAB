@@ -444,12 +444,11 @@ app.post('/chat', async (req: Request, res: Response) => {
     startRun(res, 'chat', 'mock');
     let closed = false;
     res.on('close', () => { closed = true; });
-    const answer: string[] = [];
-    const completed = await playSimulated(simulatedRunFor(read.case, message), sessionId, (event, payload) => {
-      if (event === 'token' && typeof payload === 'object' && payload !== null && 'text' in payload && typeof payload.text === 'string') answer.push(payload.text);
+    await playSimulated(simulatedRunFor(read.case, message), sessionId, (event, payload) => {
       sendSse(res, event, payload);
     }, () => closed || res.destroyed);
-    if (completed) conversations.set(conversationKey, [...priorMessages, { role: 'user', content: message }, { role: 'assistant', content: answer.join('') }]);
+    // A simulated answer is not an earlier model turn. Never put it in the
+    // history sent to a later Real provider using the same browser session.
     if (!res.writableEnded) res.end();
     return;
   }

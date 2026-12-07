@@ -43,7 +43,7 @@ const node = (id: string, kicker: string, name: string, sub: string): string =>
 
 const perm = (forWhat: string, text: string): string => `<li data-for="${forWhat}"><code>${text}</code></li>`;
 
-export const BEDROCK_PANEL_HTML = `<section id="panel-bedrock" class="aws bedrock" role="tabpanel" aria-labelledby="nav-bedrock" hidden data-testid="bedrock-panel">
+export const BEDROCK_PANEL_HTML = `<section id="panel-bedrock" class="aws bedrock" role="tabpanel" aria-label="Gateway to Bedrock (IAM)" hidden data-testid="bedrock-panel">
 <h2 class="aws__h">Gateway to Bedrock, signed with an IAM role</h2>
 <p class="aws__lede">Our agent holds only its Privilege key. With Sign as this gateway (IAM) on, no AWS key exists in the agent or in the gateway's settings: the gateway calls Amazon Bedrock as an IAM role, its own or one it assumes. With it off, the gateway injects a stored Bedrock API key instead. A Bedrock guardrail can screen the prompt as AI Guard.</p>
 <p class="aws__note" id="bedrock-mode" role="note">SIMULATED, in Mock and in Real: nothing in Privilege or AWS is called. A live run needs a gateway with an IAM role, which is not set up yet. Every request and reply below is what the simulation produced.</p>
@@ -100,8 +100,6 @@ ${perm('role', 'sts:AssumeRole on the Role ARN (on the gateway\'s own role), wit
 </section>`;
 
 export const BEDROCK_TAB_CSS = `
-.tabs{overflow-x:auto}
-.tabs [role=tab]{flex:none}
 .bedrock__flow{display:flex;gap:2.25rem;margin:0 0 1.25rem;padding:0;list-style:none}
 .bedrock .aws__node[data-state=blocked]{border-color:var(--danger-text)}
 .bedrock .aws__node[data-state=blocked] .aws__state{border-color:var(--danger-text);color:var(--danger-text)}

@@ -6,6 +6,7 @@ WORKDIR /app
 COPY package.json package-lock.json tsconfig.json ./
 COPY web/package.json web/
 RUN npm ci
+COPY standalone-ui.css ./standalone-ui.css
 COPY src ./src
 COPY web ./web
 # The vendored run-observability core and readers (rule 27) are plain JS beside the compiled server: dist/runObs.js imports ../server/src/.
@@ -25,6 +26,8 @@ COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/server ./server
+COPY --from=build /app/standalone-ui.css ./standalone-ui.css
+COPY --from=build /app/web/public/branding ./web/public/branding
 COPY --from=build /app/video ./video
 COPY --from=build /app/docs ./docs
 USER node

@@ -8,10 +8,10 @@ import { AWS_HOW_HTML, AWS_PANEL_HTML, AWS_PROMPTS, AWS_TAB_CSS, AWS_TAB_SCRIPT 
 const page = renderPage();
 
 test('the server panels belong to ShellBar navigation, with only review visible initially', () => {
-  assert.match(page, /<main id="panel-review" role="tabpanel" aria-labelledby="nav-review">/);
-  assert.match(page, /<section id="panel-aws" class="aws" role="tabpanel" aria-labelledby="nav-aws" hidden/);
-  assert.match(page, /id="panel-bedrock"[^>]*aria-labelledby="nav-bedrock"[^>]*hidden/);
-  assert.match(page, /id="panel-about"[^>]*aria-labelledby="nav-about"[^>]*hidden/);
+  assert.match(page, /<main id="panel-review" role="tabpanel" aria-label="A2A with remote agents">/);
+  assert.match(page, /<section id="panel-aws" class="aws" role="tabpanel" aria-label="Custodian to AWS agent" hidden/);
+  assert.match(page, /id="panel-bedrock"[^>]*aria-label="Gateway to Bedrock \(IAM\)"[^>]*hidden/);
+  assert.match(page, /id="panel-about"[^>]*aria-label="About this demo"[^>]*hidden/);
   assert.ok(!page.includes('role="tablist"') && !page.includes('id="tab-'));
   assert.ok(page.indexOf('id="panel-review"') < page.indexOf('id="panel-aws"'));
 });
@@ -92,7 +92,8 @@ test('the refused-call button still sends refusal:true; mode facts moved from th
   assert.ok(!page.includes('class="banner"') && !page.includes('status-strip'));
   const shell = readFileSync(new URL('../web/src/Shell.jsx', import.meta.url), 'utf8');
   assert.match(shell, /nothing leaves this machine/);
-  assert.match(shell, /owner's AI Gateway/);
+  assert.match(shell, /configured AI Gateway/);
+  assert.match(shell, /direct-provider configurations do not/);
 });
 
 test('the card step renders a readable Agent Card panel from the card summary, with text nodes only', () => {

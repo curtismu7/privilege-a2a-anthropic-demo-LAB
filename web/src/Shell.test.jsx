@@ -1,8 +1,11 @@
 // The shell bar island: the shared TopMenu wired to the lab's server (rule 19 mode switch, theme, text size, shelf, Reset).
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import Shell, { FONT_KEY, REAL_HINT, SETUP_URL, THEME_KEY } from "./Shell.jsx";
+import { JSDOM } from "jsdom";
 
 // Node can expose a half-working global localStorage that shadows jsdom's; a plain in-memory one keeps the tests honest.
 const store = new Map();
@@ -75,10 +78,37 @@ describe("mode, mode modal and shared View controls", () => {
     expect(real.title).toContain(SETUP_URL);
     const dialog = await screen.findByTestId("mode-modal");
     expect(dialog.textContent).toContain("nothing leaves this machine");
-    expect(REAL_HINT).toContain("How to set up Real: /setup/");
+    expect(REAL_HINT).toContain("/setup/");
+    const setup = within(dialog).getByTestId("setup-link");
+    expect(setup.getAttribute("href")).toBe(SETUP_URL);
+    expect(setup.textContent).toContain("How to set up Real");
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByTestId("mode-modal")).toBeNull();
     expect(screen.queryByTestId("setup-link")).toBeNull();
+  });
+
+  it("keeps a return link announced before hydration, and renders no link without one", async () => {
+    serve();
+    const source = readFileSync(resolve(process.cwd(), "../src/main-agent/ui.ts"), "utf8");
+    const target = readFileSync(resolve(process.cwd(), "../src/vendor/return-link/returnTargets.js"), "utf8").replace(/^export /gm, "");
+    const script = source.match(/const RETURN_LINK_SCRIPT = `([\s\S]*?)`;\n\nconst SHARED_UI_CSS/)?.[1]
+      .replace("${RETURN_LINK_SOURCE}", target).replace("${RETURN_LINK_APP}", "privilege-a2a-anthropic-demo");
+    expect(script).toBeTruthy();
+    const holder = new JSDOM('<div id="shell-bar-root"></div>', { url: 'http://127.0.0.1:7891/privilege-a2a/?from=customer-agent&uc=UC47', runScripts: 'outside-only' });
+    holder.window.eval(script);
+    const retained = new holder.window.CustomEvent("paad:return-link-read");
+    holder.window.dispatchEvent(retained);
+    expect(retained.returnTo.label).toBe("Customer Agent LAB");
+    const hold = (event) => { event.returnTo = retained.returnTo; };
+    window.addEventListener("paad:return-link-read", hold);
+    try {
+      render(<Shell />);
+      expect((await screen.findByTestId("return-link")).getAttribute("href")).toBe(retained.returnTo.href);
+    } finally { window.removeEventListener("paad:return-link-read", hold); holder.window.close(); }
+    cleanup();
+    render(<Shell />);
+    await screen.findByTestId("shell-bar");
+    expect(screen.queryByTestId("return-link")).toBeNull();
   });
 
   it("keeps the old mode on 409 or a dead server and shows why", async () => {
@@ -100,6 +130,15 @@ describe("mode, mode modal and shared View controls", () => {
     fireEvent.click(screen.getByTestId("mode-real"));
     expect((await screen.findByTestId("mode-note")).textContent).toMatch(/Could not switch mode: connection refused/);
     expect(screen.getByTestId("mode-mock").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("describes direct-provider Real setups without falsely saying every call uses a gateway", async () => {
+    serve({ info: { source: "real", realAvailable: true } });
+    render(<Shell />);
+    const dialog = await screen.findByTestId("mode-modal");
+    expect(dialog.textContent).not.toMatch(/owner's|every|always/i);
+    expect(dialog.textContent).toMatch(/configured provider|configured AI Gateway/);
+    expect(within(dialog).getByTestId("setup-link").textContent).toMatch(/set up Real/i);
   });
 
   it("owns a one-row ShellBar, four nav destinations and the only theme/text controls in the View menu", async () => {

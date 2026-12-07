@@ -43,7 +43,7 @@ if(location.hash==='#aws'||location.hash==='#bedrock'||location.hash==='#about')
 const node = (id: string, kicker: string, name: string, sub: string, extra = ''): string =>
   `<li class="aws__node" id="aws-n-${id}" data-state="idle"><span class="aws__kicker">${kicker}</span><span class="aws__name" id="aws-name-${id}">${name}</span><span class="aws__sub" id="aws-sub-${id}">${sub}</span><span class="aws__state" id="aws-s-${id}">waiting</span>${extra}</li>`;
 
-export const AWS_PANEL_HTML = `<section id="panel-aws" class="aws" role="tabpanel" aria-labelledby="nav-aws" hidden data-testid="aws-panel">
+export const AWS_PANEL_HTML = `<section id="panel-aws" class="aws" role="tabpanel" aria-label="Custodian to AWS agent" hidden data-testid="aws-panel">
 <h2 class="aws__h">Custodian to AWS agent, through the AI Gateway</h2>
 <p class="aws__lede">Every agent key has a custodian: the identity its actions are attributed to, a user or a federated identity. The agent acts under that key, Privilege checks every call, and only then does it reach the agent running in AWS.</p>
 <p class="aws__note" id="aws-mode" role="note">Checking the route…</p>
@@ -77,11 +77,6 @@ export const AWS_HOW_HTML = `<details class="aws__how"><summary>How to read this
 </ul></details>`;
 
 export const AWS_TAB_CSS = `
-.tabs{display:flex;gap:.25rem;padding:.5rem 1.25rem 0;border-bottom:1px solid var(--border);background:var(--surface)}
-.tabs [role=tab]{padding:.5rem .9rem;border:1px solid var(--border);border-bottom:0;border-radius:6px 6px 0 0;background:var(--surface-2);color:var(--text-body);font:inherit;font-size:.875rem;font-weight:600;cursor:pointer}
-.tabs [role=tab][aria-selected=true]{background:var(--surface);color:var(--text);box-shadow:inset 0 3px 0 var(--accent)}
-.tabs [role=tab]:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
-[hidden]{display:none!important}
 .aws{flex:1;min-height:0;overflow:auto;padding:1rem 1.25rem 1.5rem;background:var(--surface);color:var(--text-body)}
 .aws__h{margin:0 0 .35rem;font-size:1rem;color:var(--text)}
 .aws__h3{margin:1.25rem 0 .5rem;font-size:.85rem;color:var(--text)}
@@ -141,8 +136,6 @@ export const AWS_TAB_CSS = `
 .aws__prompts button{text-align:left}
 .aws__prompts .has-proves{flex:1 1 100%;display:block;line-height:1.4}
 .aws__prompts .p-q{display:block;font-weight:700}
-.aws__prompts .p-proves{display:block;margin-top:.2rem;font-size:.8125rem;font-weight:400;color:var(--text-body)}
-.aws__prompts .p-proves b{color:var(--text);font-weight:700}
 @media(max-width:850px){.aws__flow{flex-direction:column;gap:2rem}.aws__node:not(:last-child)::after{top:auto;right:auto;bottom:-1.6rem;left:50%;width:0;height:1.2rem;border-top:0;border-left:2px solid var(--muted)}.aws__node:not(:last-child)::before{top:auto;right:auto;bottom:-1.85rem;left:50%;margin:0 0 0 -5px;border-left:5px solid transparent;border-right:5px solid transparent;border-top:7px solid var(--muted);border-bottom:0}}
 `;
 

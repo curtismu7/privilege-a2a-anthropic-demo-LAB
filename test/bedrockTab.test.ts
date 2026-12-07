@@ -12,9 +12,9 @@ test('ShellBar navigation owns the three panels, with Bedrock hidden after AWS',
   const shell = readFileSync(new URL('../web/src/Shell.jsx', import.meta.url), 'utf8');
   assert.ok(shell.indexOf('id: "review"') < shell.indexOf('id: "aws"') && shell.indexOf('id: "aws"') < shell.indexOf('id: "bedrock"'));
   assert.match(shell, /nav=\{\{ items: NAV, current: currentTab, onSelect: selectTab \}\}/);
-  assert.match(page, /<main id="panel-review"[^>]*aria-labelledby="nav-review"/);
-  assert.match(page, /<section id="panel-aws"[^>]*aria-labelledby="nav-aws"[^>]*hidden/);
-  assert.match(page, /<section id="panel-bedrock" class="aws bedrock" role="tabpanel" aria-labelledby="nav-bedrock" hidden/);
+  assert.match(page, /<main id="panel-review"[^>]*aria-label="A2A with remote agents"/);
+  assert.match(page, /<section id="panel-aws"[^>]*aria-label="Custodian to AWS agent"[^>]*hidden/);
+  assert.match(page, /<section id="panel-bedrock" class="aws bedrock" role="tabpanel" aria-label="Gateway to Bedrock \(IAM\)" hidden/);
   assert.ok(page.indexOf('id="panel-aws"') < page.indexOf('id="panel-bedrock"'), 'after the AWS panel, so the video\'s first-match selectors still find the AWS tab');
   assert.ok(page.indexOf(TABS_SCRIPT) > 0 && page.indexOf(TABS_SCRIPT) < page.indexOf(BEDROCK_TAB_SCRIPT));
 });

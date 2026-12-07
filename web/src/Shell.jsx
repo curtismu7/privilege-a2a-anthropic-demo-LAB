@@ -22,8 +22,10 @@ export const SETUP_URL = "/setup/";
 export const REAL_HINT = `Real needs a model provider: set ANTHROPIC_API_KEY (or a Groq/llama.cpp config) and restart. Mock works offline. How to set up Real: ${SETUP_URL}`;
 export const MODE_LINES = {
   mock: "Simulated on this machine: the agents, A2A handoff, MCP hop, AWS and Bedrock calls. No model call and nothing leaves this machine.",
-  real: "REAL: model calls, A2A hops and injection keys use the owner's AI Gateway. The setup guide explains how Real is configured.",
+  real: "REAL: model calls use the configured provider. Routed calls use your configured AI Gateway; direct-provider configurations do not. A2A hops and injection use the configured AI Gateway route and injection keys.",
 };
+const withSetupGuide = (line) => <>{line} <a href={SETUP_URL} data-testid="setup-link">How to set up Real</a>.</>;
+const MODAL_LINES = { mock: withSetupGuide(MODE_LINES.mock), real: withSetupGuide(MODE_LINES.real) };
 const FONT_STEPS = ["S", "M", "L"];
 const THEMES = ["auto", "light", "dark"];
 const NAV = [
@@ -35,6 +37,13 @@ const NAV = [
 const readStore = (key) => { try { return window.localStorage.getItem(key); } catch { return null; } };
 const writeStore = (key, value) => { try { window.localStorage.setItem(key, value); } catch { /* storage is optional */ } };
 const announceMode = (mode) => window.dispatchEvent(new CustomEvent("paad:mode", { detail: { mode } }));
+// The classic return-link script runs before this module hydrates. Keep its
+// announced target for the first render instead of losing a one-shot event.
+const initialReturn = () => {
+  const pending = new window.CustomEvent("paad:return-link-read");
+  window.dispatchEvent(pending);
+  return pending.returnTo || null;
+};
 const applyTheme = (theme) => {
   if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
   else delete document.documentElement.dataset.theme;
@@ -49,7 +58,7 @@ export default function Shell() {
   const [modeError, setModeError] = useState("");
   const [modeKnown, setModeKnown] = useState(false);
   const [currentTab, setCurrentTab] = useState(() => ["aws", "bedrock", "about"].includes(window.location.hash.slice(1)) ? window.location.hash.slice(1) : "review");
-  const [returnTo, setReturnTo] = useState(null);
+  const [returnTo, setReturnTo] = useState(initialReturn);
   const storyView = useStoryView(STORY_PREFIX);
   const storyOn = storyView[0] === "story";
 
@@ -109,7 +118,7 @@ export default function Shell() {
       returnTo={returnTo || undefined}
     />
     {modeError && <span className="shell-note" data-testid="mode-note" role="alert">{modeError}</span>}
-    <ModeModal mode={modeKnown ? mode : null} storageKey="a2a-anthropic-mode" lines={MODE_LINES} suppress={storyOn} />
+    <ModeModal mode={modeKnown ? mode : null} storageKey="a2a-anthropic-mode" lines={MODAL_LINES} suppress={storyOn} />
     {storyOn ? <StoryBoundary onExit={leaveStory}><Suspense fallback={null}><StoryRoot mode={mode} ready={modeKnown} onExit={leaveStory} prefix={STORY_PREFIX} /></Suspense></StoryBoundary> : null}
   </>;
 }

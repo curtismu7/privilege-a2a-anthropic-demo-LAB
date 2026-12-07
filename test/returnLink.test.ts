@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { JSDOM } from 'jsdom';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
@@ -38,6 +39,7 @@ test('the page inlines the fixed return-link logic, gives its strip its own regi
   assert.ok(!/<\/script>[^]*<\/script>[^]*returnLinkFor[^]*<\/script>[^]*<\/script>/.test(html.slice(html.indexOf(RETURN_LINK_SOURCE))), 'the inlined logic sits inside one script element');
   const shell = readFileSync(new URL('../web/src/Shell.jsx', import.meta.url), 'utf8');
   assert.match(shell, /returnTo=\{returnTo \|\| undefined\}/);
+  assert.match(shell, /useState\(initialReturn\)/);
 });
 
 function returnLinkScript(): string {
@@ -83,7 +85,7 @@ function runPageScript(search: string, pathname = '/privilege-a2a/') {
   const returned: unknown[] = [];
   Object.assign(body, { insertBefore(c: El, ref?: El) { body.children.splice(ref ? body.children.indexOf(ref) : body.children.length, 0, c); return c; } });
   const document = { body, createElement: el, getElementById: (s: string) => (s === 'shell-bar-root' ? shell : null) };
-  runInNewContext(code, { document, CustomEvent: class { constructor(readonly type: string, readonly options: { detail: unknown }) {} }, window: { location: { hostname: '127.0.0.1', pathname, search, assign: (u: string) => assigned.push(u) }, dispatchEvent: (e: { type: string; options: { detail: unknown } }) => { if (e.type === 'paad:return-link') returned.push(e.options.detail); } }, URLSearchParams, Object });
+  runInNewContext(code, { document, CustomEvent: class { constructor(readonly type: string, readonly options: { detail: unknown }) {} }, window: { location: { hostname: '127.0.0.1', pathname, search, assign: (u: string) => assigned.push(u) }, addEventListener: () => {}, dispatchEvent: (e: { type: string; options: { detail: unknown } }) => { if (e.type === 'paad:return-link') returned.push(e.options.detail); } }, URLSearchParams, Object });
   return { body, assigned, returned };
 }
 
@@ -100,6 +102,15 @@ test('the strip follows ShellBar and navigates to the fixed target; Back is anno
   assert.deepEqual(assigned, ['/customer-agent/?returned=privilege-a2a-anthropic-demo&uc=UC47']);
   assert.equal(returned.length, 1);
   assert.deepEqual({ ...(returned[0] as object) }, { href: '/customer-agent/?returned=privilege-a2a-anthropic-demo&uc=UC47', label: 'Customer Agent LAB' });
+});
+
+test('the late island can read the target retained by the early page script', () => {
+  const dom = new JSDOM('<div id="shell-bar-root"></div>', { url: 'http://127.0.0.1:7891/?from=customer-agent&uc=UC47', runScripts: 'outside-only' });
+  dom.window.eval(returnLinkScript());
+  const read = new dom.window.CustomEvent('paad:return-link-read');
+  dom.window.dispatchEvent(read);
+  assert.deepEqual(JSON.parse(JSON.stringify((read as Event & { returnTo?: unknown }).returnTo)), { href: 'http://127.0.0.1:5603/?returned=privilege-a2a-anthropic-demo&uc=UC47', label: 'Customer Agent LAB' });
+  dom.window.close();
 });
 
 test('the page script adds nothing without a known from', () => {

@@ -60,7 +60,7 @@ test('Groq without GROQ_BASE_URL is direct, even if other gateway URLs are set, 
   process.env.LLAMACPP_BASE_URL = 'https://gateway.example/llm/custom/v1';
   process.env.MAIN_AGENT_PROVIDER = 'groq';
   assert.equal(viaGateway('MAIN_AGENT'), false);
-  assert.match(describeMode('MAIN_AGENT'), /Groq.*bypass the Privilege gateway/);
+  assert.match(describeMode('MAIN_AGENT'), /Groq.*bypass the AI Gateway/);
   // Groq's own URL as GROQ_BASE_URL is still direct.
   process.env.GROQ_BASE_URL = 'https://api.groq.com/openai/v1/';
   assert.equal(viaGateway('MAIN_AGENT'), false);

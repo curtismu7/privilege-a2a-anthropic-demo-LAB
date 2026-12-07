@@ -36,7 +36,7 @@ export const WIRING_CSS = `
 .wire{margin:0;background:var(--surface);color:var(--text-body);border-bottom:1px solid var(--border)}
 .wire>summary{cursor:pointer;padding:.55rem 1.25rem;font-size:.875rem;font-weight:600;color:var(--text);list-style-position:inside}
 .wire>summary:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
-.wire__body{;padding:.25rem 1.25rem 1rem}
+.wire__body{padding:.25rem 1.25rem 1rem}
 .wire__lede{margin:.25rem 0 .9rem;font-size:.875rem;line-height:1.5}
 .wire__scroll{overflow-x:auto;padding:4px 0 8px}
 .wire__grid{display:grid;grid-template-columns:minmax(80px,1fr) 44px minmax(170px,1.7fr) 44px minmax(150px,1.5fr) 44px minmax(170px,1.7fr) 44px minmax(140px,1.4fr) 44px minmax(110px,1.2fr);grid-template-rows:auto 30px auto 30px auto;align-items:center;min-width:960px}

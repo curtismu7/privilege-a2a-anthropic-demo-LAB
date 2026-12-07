@@ -37,7 +37,7 @@ test('while a run is in flight no second request starts: submit, the form, the T
   assert.ok(page.includes("function lock(on){send.disabled=on;document.querySelectorAll('.prompts button,.try-one button').forEach(function(b){b.disabled=on})}"));
   assert.ok(page.includes('signal:ctl.signal'), 'the request can be aborted');
   assert.ok(page.includes('if(ctl.signal.aborted)return;'), 'an aborted run does not report an error');
-  assert.ok(page.includes('if(inflight===ctl){inflight=null;lock(false);input.focus()}'), 'a stale run cannot unlock a newer one');
+  assert.ok(page.includes('if(inflight===ctl){inflight=null;lock(false);if(!ctl.signal.aborted)input.focus()}'), 'a stale run cannot unlock a newer one; an aborted run cannot steal focus back from Start over');
 });
 
 test('the AWS tab also refuses a second request while one is running', () => {

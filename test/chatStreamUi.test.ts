@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { JSDOM } from 'jsdom';
+
+import { renderPage } from '../src/main-agent/ui.js';
+
+// Execute the rendered page's chat script, with all network access replaced by
+// deterministic local Responses. No model, gateway or tenant can be reached.
+const chatSource = (): string => {
+  const page = renderPage();
+  const marker = "const messages=document.getElementById('messages')";
+  const from = page.indexOf(marker);
+  return page.slice(from, page.indexOf('</script>', from));
+};
+
+async function loadChat(fetchImpl: (url: string, init?: RequestInit) => Promise<unknown>) {
+  const dom = new JSDOM(renderPage(), { url: 'http://127.0.0.1/', runScripts: 'outside-only' });
+  dom.window.fetch = fetchImpl;
+  dom.window.AbortController = AbortController;
+  dom.window.TextDecoder = TextDecoder;
+  dom.window.matchMedia = () => ({ matches: false });
+  dom.window.eval(chatSource());
+  return dom;
+}
+
+const wait = () => new Promise(resolve => setTimeout(resolve, 25));
+
+test('an SSE error frame marks the response as failed and never says Run complete', async () => {
+  const dom = await loadChat(async () => new Response('event: error\ndata: {"error":"stub stopped the run"}\n\n', { status: 200 }));
+  (dom.window.document.querySelector('#input') as HTMLInputElement).value = 'ask';
+  dom.window.document.querySelector('#form')!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  await wait();
+  const verdict = dom.window.document.querySelector('#run-verdict') as HTMLElement & { dataset: { tone: string } };
+  assert.equal(verdict.textContent, 'Run stopped. See the error above.');
+  assert.equal(verdict.dataset.tone, 'deny');
+  assert.equal(dom.window.document.querySelector('#messages .message.error')!.textContent, 'stub stopped the run');
+  dom.window.close();
+});
+
+test('Start over during an aborted run leaves the Ready verdict, with no phantom error status', async () => {
+  const dom = await loadChat(async (_url, init) => new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(new dom.window.DOMException('Aborted', 'AbortError')));
+  }));
+  (dom.window.document.querySelector('#input') as HTMLInputElement).value = 'ask';
+  dom.window.document.querySelector('#form')!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  dom.window.dispatchEvent(new dom.window.CustomEvent('paad:reset'));
+  await wait();
+  const verdict = dom.window.document.querySelector('#run-verdict') as HTMLElement & { dataset: { tone: string } };
+  assert.equal(verdict.textContent, 'Ready for a question.');
+  assert.notEqual(verdict.dataset.tone, 'deny');
+  dom.window.close();
+});

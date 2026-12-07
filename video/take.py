@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The two-part A2A take: opens its own visible 'Google Chrome for Testing' window on the lab, screen-records only that window's page area.
 Part 1 runs two questions on the A2A with remote agents tab (our two agents over A2A, with MCP behind them); part 2 runs two questions and a refusal on
-the Custodian to AWS agent tab (agent -> Privilege gateway -> AWS agent), with numbered captions and the API call reel opened at the key frames. No sign-in is involved:
+the Custodian to AWS agent tab (agent -> AI Gateway -> AWS agent), with numbered captions and the API call reel opened at the key frames. No sign-in is involved:
 the lab calls with its own key. Adapted from the CIMD take (privilege-cimd-test/video).
 
 Usage: python3 take.py <work_dir>

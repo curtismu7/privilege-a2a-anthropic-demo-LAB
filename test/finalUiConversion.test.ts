@@ -23,14 +23,14 @@ test('the old inline palette and simulation banner are gone; status has one pers
   const lab = page.slice(page.indexOf('<style id="lab-ui">'), page.indexOf('<style id="jsonpane-css">'));
   assert.doesNotMatch(lab, /--(?:bg|surface|panel|card|th-bg|control-bg|muted)\s*:|background:#10131b|#8976ef|#9888ff/);
   assert.doesNotMatch(page, /class="banner"|status-strip \.banner/);
-  assert.match(page, /id="run-verdict" role="status"/);
+  assert.match(page, /id="run-verdict" class="run-verdict" role="status"/);
 });
 
 test('ShellBar owns the whole header and the page retains its h1 and three panel owners', () => {
   assert.match(page, /^<div id="shell-bar-root"><\/div>/m);
   assert.doesNotMatch(page, /<header class="shell-bar">|role="tablist"/);
   assert.match(page, /<h1 class="page-title">A2A with remote agents<\/h1>/);
-  for (const tab of ['review', 'aws', 'bedrock']) assert.match(page, new RegExp(`id="panel-${tab}"[^>]*aria-labelledby="nav-${tab}"`));
+  for (const tab of ['review', 'aws', 'bedrock', 'about']) assert.match(page, new RegExp(`id="panel-${tab}"[^>]*aria-label="[^"]+"`));
 });
 
 test('the page uses the shared PingSpinner markup rather than an inlined base64 copy', () => {
@@ -46,10 +46,24 @@ test('one primary button in the standard working view: Send, not the injection a
   assert.doesNotMatch(INJECTION_HTML, /<button[^>]*class="primary"/);
 });
 
-test('teaching text lives in About rather than the default demo view', () => {
+test('teaching text lives in About rather than the default demo view; the page has one h1', () => {
   assert.match(page, /id="panel-about"/);
   assert.match(page, /id="about-content"/);
   assert.doesNotMatch(page.slice(page.indexOf('<main id="panel-review"'), page.indexOf('<section id="panel-aws"')), /Proves:|Shows:/);
+  assert.equal(page.match(/<h1[ >]/g)?.length, 1);
+  assert.match(page, /<h2>About this demo<\/h2>/);
+});
+
+test('desktop bounds its reading area so the transcript scrolls; the hidden input label does not display', () => {
+  const lab = page.slice(page.indexOf('<style id="lab-ui">'), page.indexOf('<style id="jsonpane-css">'));
+  assert.match(lab, /body\{[^}]*height:100vh;/);
+  assert.match(lab, /@media\(max-width:850px\)\{body\{height:auto;min-height:100vh\}/);
+  assert.match(lab, /\.sr-only\{[^}]*position:absolute[^}]*width:1px[^}]*height:1px[^}]*clip-path:inset\(50%\)/);
+});
+
+test('the verdict has both an id and its styling class, so tone styling can apply', () => {
+  assert.match(page, /<p id="run-verdict" class="run-verdict" role="status">/);
+  for (const tone of ['ok', 'deny', 'info']) assert.match(page, new RegExp(`\\.run-verdict\\[data-tone=${tone}\\]`));
 });
 
 test('Reset asks the server to clear this conversation as well as clearing the page', () => {

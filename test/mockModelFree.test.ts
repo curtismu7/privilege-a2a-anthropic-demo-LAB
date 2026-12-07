@@ -24,6 +24,7 @@ let standIn: Server | undefined;
 let base = '';
 let output = '';
 const hits: string[] = [];
+const modelBodies: string[] = [];
 
 async function reservePort(): Promise<number> {
   const server = createServer(); server.listen(0, '127.0.0.1'); await once(server, 'listening');
@@ -34,6 +35,12 @@ before(async () => {
   // The stub stands for everything off this machine. A model call gets a 400 (no SDK retry), anything else a 404.
   stub = createHttpServer((req, res) => {
     hits.push(`${req.method} ${req.url}`);
+    if (req.url?.includes('/v1/messages')) {
+      let body = '';
+      req.setEncoding('utf8');
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => modelBodies.push(body));
+    }
     req.resume();
     if (req.url?.includes('/v1/messages')) { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'stub: not a real model' } })); return; }
     res.writeHead(404); res.end();
@@ -107,7 +114,19 @@ test('Mock /chat: every case prompt and a paraphrase get a simulated run, and no
   });
   assert.deepEqual(hits.slice(before), [], 'Mock sent nothing to the model or any outbound address');
   const reset = await post('/chat/reset', { sessionId: 'mock-run-1' });
-  assert.deepEqual(JSON.parse(reset), { ok: true, deleted: 1 }, 'Start over clears the saved Mock exchange');
+  assert.deepEqual(JSON.parse(reset), { ok: true, deleted: 0 }, 'Mock makes no saved model history; Start over is idempotent');
+});
+
+test('a following Real turn never receives a simulated Mock answer as model history', async () => {
+  const sessionId = 'same-session-mock-then-real';
+  const simulated = await post('/chat', { message: 'List all entitlements for Carol Nguyen', mode: 'mock', sessionId });
+  assert.match(simulated, /\[REDACTED:pii\]/);
+  const before = modelBodies.length;
+  await post('/chat', { message: 'Now review only the live answer.', mode: 'real', sessionId });
+  const body = JSON.parse(modelBodies.at(-1) ?? '{}') as { messages?: Array<{ content?: unknown }> };
+  assert.ok(modelBodies.length > before, 'the loopback model saw the Real request');
+  assert.equal(body.messages?.some(message => JSON.stringify(message.content).includes('[REDACTED:pii]')), false);
+  assert.deepEqual(body.messages, [{ role: 'user', content: 'Now review only the live answer.' }]);
 });
 
 test('Mock /chat: text it cannot act on gets a question, no trace, no run, and nothing leaves', async () => {

@@ -143,8 +143,8 @@ export function agentAccessKey(agent: AgentName): string {
 }
 
 export function describeMode(agent: AgentName): string {
-  if (usesGroq(agent)) return viaGateway(agent) ? 'Groq via Privilege (custom lane)' : 'direct Groq (model calls bypass the Privilege gateway)';
-  if (usesLlamacpp(agent)) return viaGateway(agent) ? 'llama.cpp via Privilege (custom lane)' : 'llama.cpp direct (model calls bypass the Privilege gateway)';
+  if (usesGroq(agent)) return viaGateway(agent) ? 'Groq via Privilege (custom lane)' : 'direct Groq (model calls bypass the AI Gateway)';
+  if (usesLlamacpp(agent)) return viaGateway(agent) ? 'llama.cpp via Privilege (custom lane)' : 'llama.cpp direct (model calls bypass the AI Gateway)';
   const provider = usesGoogle(agent) ? 'Google' : 'Anthropic';
   return viaGateway(agent) ? `${provider} via Privilege (${providerBaseUrl(agent)})` : `direct ${provider}`;
 }

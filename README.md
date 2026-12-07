@@ -533,8 +533,8 @@ shared settings file in another folder, and nothing from another project.
   to change access gets a question back and runs nothing (`src/mockChat.ts`, spec `docs/specs/2026-12-05-mock-model-free.md`). The AWS
   card uses the local stand-in. API callers that send a vertical profile keep the model-free heuristics path (it delegates over A2A to
   `WORKER_A2A_URL`). This is the default without a provider setting.
-- **Real** = the actual model call. The Mode dropdown in the top menu enables it only when a model provider is configured:
-  `ANTHROPIC_API_KEY` (or the per-agent keys) for direct Anthropic, or a AI Gateway through
+- **Real** = the actual model call. The shell's Mock | Real control enables it only when a model provider is configured:
+  `ANTHROPIC_API_KEY` (or the per-agent keys) for direct Anthropic, or an AI Gateway through
   `ANTHROPIC_BASE_URL` (or `GEMINI_BASE_URL`, `GROQ_BASE_URL`) with `MAIN_AGENT_KEY` and `WORKER_AGENT_KEY`, and
   `WORKER_A2A_URL`, `WORKER_TRACE_URL`, `MCP_URL` pointing at your gateway routes (steps above). Unconfigured, the
   Real option is disabled and `POST /api/mode {"source":"real"}` answers 409 with the how-to. Keys are write-only:

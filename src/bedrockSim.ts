@@ -131,7 +131,7 @@ export function simulateBedrock(input: BedrockInput): BedrockRun {
 
   // 1. The agent sends its prompt to the gateway with its own virtual key; the gateway checks it and replaces it.
   events.push({
-    kind: 'bedrock', step: 'send', from: 'main', to: 'gateway', text: 'main sends the prompt to the Privilege gateway with its virtual key',
+    kind: 'bedrock', step: 'send', from: 'main', to: 'gateway', text: 'main sends the prompt to the AI Gateway with its virtual key',
     detail: 'The gateway checks the virtual key, then replaces it: the Bearer header never reaches AWS.',
     request: [`POST ${GATEWAY_URL}/bedrock/converse`, 'Content-Type: application/json', 'Authorization: Bearer pk-agent-… (masked: the agent\'s virtual key)', '', json({ messages: [{ role: 'user', content: [{ text: message }] }] })].join('\n'),
     nodes: {
