@@ -151,6 +151,44 @@ test('re-arm: off is turned back on after 120 s; a failed re-arm is shown, not h
   }
 });
 
+test('re-arm: a timed re-arm that fails arms the next one, so the key is not left off with a countdown stuck at 0', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const opts: { putStatus?: number } = {};
+    const admin = stubAdmin(true, opts);
+    const toggle = realToggle(admin);
+    await toggle.set(false);
+    const first = toggle.state().rearmAt;
+    assert.ok(first);
+
+    // The console refuses writes when the re-arm fires.
+    opts.putStatus = 503;
+    mock.timers.tick(REARM_MS);
+    for (let i = 0; i < 10; i += 1) await new Promise(setImmediate);
+    const failed = toggle.state();
+    assert.equal(failed.webhook, false);
+    assert.equal(failed.lastError?.during, 're-arm');
+    assert.ok(failed.rearmAt && failed.rearmAt !== first, 'a new re-arm is armed after the failed one');
+    assert.equal(failed.rearmInMs, REARM_MS);
+
+    // A later read of the key, still off, keeps a live countdown.
+    delete opts.putStatus;
+    const r = await toggle.refresh();
+    assert.equal(r.state.webhook, false);
+    assert.ok(r.state.rearmInMs !== null && r.state.rearmInMs > 0);
+
+    // The next re-arm succeeds.
+    mock.timers.tick(REARM_MS);
+    for (let i = 0; i < 10; i += 1) await new Promise(setImmediate);
+    assert.equal(admin.stored().AIGuardConfig.Detectors.webhook, true);
+    assert.equal(toggle.state().webhook, true);
+    assert.equal(toggle.state().rearmAt, null);
+    toggle.dispose();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
 test('start-up re-arm: a key left off is turned on; a key already on is not written', async () => {
   const off = stubAdmin(false);
   const r = await realToggle(off).startup();

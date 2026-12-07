@@ -197,7 +197,8 @@ export function createInjectionToggle(o: { backend: Backend; keyName: string; si
   const armRearm = () => {
     clearRearm();
     rearmAt = now() + rearmMs;
-    timer = setTimeout(() => { timer = null; void api.set(true, 're-arm'); }, rearmMs);
+    // The fired deadline is spent: clear it, so a failed re-arm that reads the key still off arms the next one.
+    timer = setTimeout(() => { timer = null; rearmAt = null; void api.set(true, 're-arm'); }, rearmMs);
     (timer as { unref?: () => void }).unref?.();
   };
   const serialize = <T>(op: () => Promise<T>): Promise<T> => {
