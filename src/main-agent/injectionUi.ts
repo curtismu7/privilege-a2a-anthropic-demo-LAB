@@ -101,15 +101,20 @@ function tick(){
   if(!refreshTimer)refreshTimer=setTimeout(function(){refreshTimer=null;refreshToggle()},1500);
 }
 function take(s){tstate=s;deadline=s&&s.enabled!==true&&s.rearmInMs!=null?Date.now()+s.rearmInMs:0}
+/* A response as {ok,status,j}: j is the parsed JSON body, or null when the body is not JSON (the lab-proxy's own page for a 502, 503 or 504). */
+function answer(r){return r.text().then(function(t){var j=null;try{j=JSON.parse(t)}catch(e){}return{ok:r.ok,status:r.status,j:j}})}
+/* Why a response carried no state, in words: the server's own message when it sent one, else the status (and, for 502-504, that the lab did not answer). */
+function why(x){var msg=x.j&&(x.j.message||x.j.error);if(msg)return 'HTTP '+x.status+' '+msg;return 'HTTP '+x.status+(x.status>=502&&x.status<=504?': no answer from the lab':'')}
 function refreshToggle(keepErr){
   if(toggleReason()){tstate=null;render();return Promise.resolve()}
   var seq=++toggleSeq,m=mode();
-  return fetch('/api/injection/toggle?mode='+m,{cache:'no-store'}).then(function(r){return r.json().then(function(j){return{ok:r.ok,status:r.status,j:j}})}).then(function(x){
-    if(seq!==toggleSeq)return;
+  return fetch('/api/injection/toggle?mode='+m,{cache:'no-store'}).then(answer).then(function(x){
+    /* An answer for another mode, or overtaken by a newer read, is dropped: a Mock read landing after the switch to Real must never show. */
+    if(seq!==toggleSeq||m!==mode())return;
     if(x.j&&x.j.state){take(x.j.state);if(!keepErr)fetchErr=x.ok?'':(x.j.error?'Reading the key failed: '+x.j.error:'')}
-    else fetchErr='Reading the key failed: HTTP '+x.status+(x.j&&(x.j.message||x.j.error)?' '+(x.j.message||x.j.error):'');
+    else{tstate=null;fetchErr='Reading the key failed: '+why(x)}
     render();
-  }).catch(function(err){if(seq!==toggleSeq)return;fetchErr='Reading the key failed: '+err.message;render()});
+  }).catch(function(err){if(seq!==toggleSeq||m!==mode())return;tstate=null;fetchErr='Reading the key failed: '+err.message;render()});
 }
 function loadInfo(){
   var seq=++infoSeq;
@@ -120,10 +125,10 @@ function flip(){
   if(!tstate||tstate.enabled===null){refreshToggle();return}
   var on=tstate.enabled===false,ok=false,gotState=false;flipping=true;fetchErr='';render();
   window.dispatchEvent(new CustomEvent('paad:run-start'));
-  fetch('/api/injection/toggle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:on,mode:mode()})}).then(function(r){return r.json().then(function(j){return{ok:r.ok,status:r.status,j:j}})}).then(function(x){
+  fetch('/api/injection/toggle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:on,mode:mode()})}).then(answer).then(function(x){
     if(x.j&&x.j.state){take(x.j.state);gotState=true}
     ok=x.ok&&!!(x.j&&x.j.ok);
-    if(!ok&&!(x.j&&x.j.state&&x.j.state.lastError))fetchErr=stop('The change failed: HTTP '+x.status+(x.j&&(x.j.error||x.j.message)?' '+(x.j.message||x.j.error):''));
+    if(!ok&&!(x.j&&x.j.state&&x.j.state.lastError))fetchErr=stop('The change failed: '+why(x));
   }).catch(function(err){fetchErr=stop('The change failed: '+err.message)}).then(function(){
     flipping=false;render();window.dispatchEvent(new CustomEvent('paad:run-end',{detail:{ok:ok}}));
     /* The server re-reads the key after a failed write and sends that state; only when it sent none is the key read again here. Never a retry. */
