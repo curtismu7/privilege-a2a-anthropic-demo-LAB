@@ -27,7 +27,9 @@ const info = ({ mode = "mock", run = true, toggle = true, st = state() } = {}) =
 });
 const sse = (events) => events.map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`);
 const stream = (frames) => { const enc = new TextEncoder(); let i = 0; return { getReader: () => ({ read: async () => (i < frames.length ? { done: false, value: enc.encode(frames[i++]) } : { done: true }) }) }; };
-const json = (status, body) => ({ ok: status < 400, status, json: async () => body });
+const json = (status, body) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
+/** What the lab-proxy sends instead of a lab's 502/503/504: its own HTML page. */
+const proxyPage = (status) => ({ ok: false, status, json: async () => { throw new SyntaxError("Unexpected token '<', \"<!DOCTYPE \"... is not valid JSON"); }, text: async () => "<!DOCTYPE html><html><body>This lab isn't running</body></html>" });
 
 /** The Mock scenario's own stream, made by the server's code (runInjectionScenario with mock: true). */
 async function mockFrames(guardrailOn = true, guards = ["unguarded", "guarded"]) {
@@ -203,7 +205,7 @@ describe("the toggle shows failures and never retries", () => {
   test("a refused write shows the error and the key's read-back state (still ON); there is exactly one POST", async () => {
     load({ mode: "real", routes: {
       info: () => json(200, info({ mode: "real" })), toggleGet: () => json(200, { ok: true, state: state({ simulated: false }) }),
-      togglePost: () => json(502, { ok: false, error: "HTTP 403", state: state({ simulated: false, lastError: { at: "t", during: "off", message: "the console answered HTTP 403." } }) }),
+      togglePost: () => json(424, { ok: false, error: "HTTP 403", state: state({ simulated: false, lastError: { at: "t", during: "off", message: "the console answered HTTP 403." } }) }),
     } });
     await settle(); $("inj-toggle-btn").click(); await settle();
     expect($("inj-err").hidden).toBe(false);
@@ -259,6 +261,65 @@ describe("the toggle shows failures and never retries", () => {
     expect(reads).toBe(2);
     expect($("inj-state").dataset.state).toBe("on");
     expect($("inj-count").textContent).toBe("");
+  });
+
+  test("a key read ON, then a failed flip and a failed read-back that still carries the old ON: shown unknown, with the flip's own error kept", async () => {
+    let reads = 0;
+    load({ mode: "real", routes: {
+      info: () => json(200, info({ mode: "real" })),
+      toggleGet: () => { reads += 1; return reads === 1 ? json(200, { ok: true, state: state({ simulated: false }) }) : json(424, { ok: false, error: "connect ECONNREFUSED", state: state({ simulated: false, enabled: true, lastError: { at: "t", during: "read", message: "connect ECONNREFUSED" } }) }); },
+      togglePost: () => proxyPage(502),
+    } });
+    await settle();
+    expect($("inj-state").dataset.state).toBe("on");
+    $("inj-toggle-btn").click(); await settle();
+    expect(reads).toBe(2);
+    expect($("inj-state").dataset.state).toBe("unknown");
+    expect($("inj").dataset.guardrail).not.toBe("on");
+    expect($("inj-err").textContent).toMatch(/^The change failed: HTTP 502: no answer from the lab/);
+  });
+
+  test("a key read ON, then a failed flip and a read-back that is the lab-proxy's page: shown unknown, never the old ON", async () => {
+    let reads = 0;
+    load({ mode: "real", routes: {
+      info: () => json(200, info({ mode: "real" })),
+      toggleGet: () => { reads += 1; return reads === 1 ? json(200, { ok: true, state: state({ simulated: false }) }) : proxyPage(502); },
+      togglePost: () => proxyPage(502),
+    } });
+    await settle(); $("inj-toggle-btn").click(); await settle();
+    expect(reads).toBe(2);
+    expect($("inj-state").dataset.state).toBe("unknown");
+    expect($("inj-err").textContent).toMatch(/^The change failed: HTTP 502: no answer from the lab/);   // the read-back's failure does not replace it
+  });
+
+  test("a re-arm poll that gets the lab-proxy's page keeps polling, and shows ON once the key reads on again", async () => {
+    let reads = 0;
+    const off = state({ simulated: false, enabled: false, rearmAt: "x", rearmInMs: 0, lastError: { at: "t", during: "re-arm", message: "the console answered HTTP 500." } });
+    load({ mode: "real", routes: { info: () => json(200, info({ mode: "real" })), toggleGet: () => { reads += 1; return reads === 1 ? json(200, { ok: true, state: off }) : reads === 2 ? proxyPage(502) : json(200, { ok: true, state: state({ simulated: false }) }); } } });
+    await settle();
+    await new Promise((r) => setTimeout(r, 1700)); await settle();
+    expect(reads).toBe(2);
+    expect($("inj-state").dataset.state).toBe("unknown");
+    await new Promise((r) => setTimeout(r, 1700)); await settle();
+    expect(reads).toBe(3);
+    expect($("inj-state").dataset.state).toBe("on");
+  }, 10000);
+
+  test("a Real flip whose answer lands after the switch to Mock does not overwrite the Mock state", async () => {
+    let current = "real"; let releasePost;
+    const postGate = new Promise((r) => { releasePost = r; });
+    load({ mode: "real", routes: {
+      info: () => json(200, info({ mode: current })),
+      toggleGet: (url) => json(200, { ok: true, state: url.includes("mode=mock") ? state() : state({ simulated: false }) }),
+      togglePost: async () => { await postGate; return json(200, { ok: true, state: state({ simulated: false, enabled: false }) }); },
+    } });
+    await settle();
+    $("inj-toggle-btn").click(); await settle();
+    current = "mock"; win.__uiMode = () => current;
+    win.dispatchEvent(new win.CustomEvent("paad:mode")); await settle();
+    releasePost(); await settle();
+    expect($("inj-state").dataset.state).toBe("on");
+    expect($("inj-state").textContent).toMatch(/simulated/);
   });
 
   test("a flip refused while a run is in progress shows the server's message once, with one full stop", async () => {
@@ -349,5 +410,40 @@ describe("the closed panel: never hides what matters, never fights the person", 
     await settle();
     expect($("inj").open).toBe(true);
     expect($("inj-mode").textContent).toMatch(/could not read its setup/);
+  });
+});
+
+describe("Real: a failed read of the guarded key never shows a stale or simulated state", () => {
+  test("the lab-proxy's HTML 502 page: state unknown, a plain error, no JSON parse text", async () => {
+    load({ mode: "real", routes: { info: () => json(200, info({ mode: "real" })), toggleGet: () => proxyPage(502) } });
+    await settle();
+    expect($("inj-state").dataset.state).toBe("unknown");
+    expect($("inj-state").textContent).not.toMatch(/ON|simulated/);
+    expect($("inj-err").hidden).toBe(false);
+    expect($("inj-err").textContent).toMatch(/HTTP 502/);
+    expect($("inj-err").textContent).not.toMatch(/Unexpected token|DOCTYPE|JSON/);
+  });
+
+  test("a Mock read that lands after the switch to Real is dropped; the failed Real read leaves the state unknown", async () => {
+    // The live order: the page starts in Mock and asks for the Mock toggle; the mode switches to Real before that answer lands; the Mock answer
+    // then arrives while Real's setup read is still out; Real's toggle read then fails behind the lab-proxy.
+    let current = "mock"; let releaseMock; let releaseRealInfo;
+    const mockGate = new Promise((r) => { releaseMock = r; });
+    const realInfoGate = new Promise((r) => { releaseRealInfo = r; });
+    load({ mode: "mock", routes: {
+      info: async () => { const m = current; if (m === "real") await realInfoGate; return json(200, info({ mode: m })); },
+      toggleGet: async (url) => (url.includes("mode=mock") ? (await mockGate, json(200, { ok: true, state: state() })) : proxyPage(502)),
+    } });
+    await settle();
+    current = "real"; win.__uiMode = () => current;
+    win.dispatchEvent(new win.CustomEvent("paad:mode"));
+    await settle();
+    releaseMock(); await settle();
+    // Inside the window: the Mock answer landed after the switch and before Real's read; it must not show.
+    expect($("inj-state").dataset.state).not.toBe("on");
+    expect($("inj-state").textContent).not.toMatch(/simulated/);
+    releaseRealInfo(); await settle();
+    expect($("inj-state").dataset.state).toBe("unknown");
+    expect($("inj-state").textContent).not.toMatch(/simulated|ON \(/);
   });
 });

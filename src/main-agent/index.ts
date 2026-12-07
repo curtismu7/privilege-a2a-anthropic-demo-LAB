@@ -626,13 +626,16 @@ function toggleFor(mock: boolean): InjectionToggle | { needs: string } {
 }
 
 // A live read of the guarded key (Real) or the in-memory flag (Mock). BFF-guarded: in Real it reads the tenant.
+// An admin API failure answers 424 (the toggle depends on it), never 502/503/504: the lab-proxy replaces those with its "lab is down" page, and the
+// page would lose the reason (seen live 2026-12-07 when the Privilege agent's 8643 listener was down).
+const TOGGLE_FAILED = 424;
 app.get('/api/injection/toggle', async (req: Request, res: Response) => {
   if (!bffAuthorized(req, res)) return;
   res.set('Cache-Control', 'no-store');
   const toggle = toggleFor(isMock({ mode: req.query.mode }, uiMode));
   if ('needs' in toggle) { res.status(409).json({ error: 'toggle_not_configured', message: toggle.needs }); return; }
   const result = await toggle.refresh();
-  res.status(result.ok ? 200 : 502).json(result);
+  res.status(result.ok ? 200 : TOGGLE_FAILED).json(result);
 });
 
 // Flip AIGuardConfig.Enabled (the whole guardrail) on INJECTION_TOGGLE_KEY only. The body may name the key and the field; anything else is refused.
@@ -647,7 +650,7 @@ app.post('/api/injection/toggle', async (req: Request, res: Response) => {
   const toggle = toggleFor(mock);
   if ('needs' in toggle) { res.status(409).json({ error: 'toggle_not_configured', message: toggle.needs }); return; }
   const result = await toggle.set(body.on);
-  res.status(result.ok ? 200 : 502).json(result);
+  res.status(result.ok ? 200 : TOGGLE_FAILED).json(result);
 });
 
 /**

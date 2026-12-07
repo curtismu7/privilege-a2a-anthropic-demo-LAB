@@ -235,6 +235,9 @@ export function createInjectionToggle(o: { backend: Backend; keyName: string; si
         return { ok: true, state: state() };
       } catch (error) {
         const message = fail('read', error);
+        // An unread key is unknown, never the last value read (the page and the guarded turn's label show this state). A pending
+        // re-arm stays armed, and the shutdown hook writes on for an unknown key.
+        enabled = null;
         return { ok: false, state: state(), error: message };
       }
     }),

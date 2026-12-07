@@ -266,6 +266,21 @@ test('INJECTION_TOGGLE_KEY other than lab-a2a-llm-guarded-key: refused, toggle u
   assert.deepEqual(otherAdmin.filter(u => u.includes(other)), [], 'the other key was never read or written');
 });
 
+test('admin API unreachable: the toggle answers 424 with the reason as JSON, never 502/503/504 (the lab-proxy swaps those for its "lab is down" page)', async () => {
+  const closed = await reservePort();
+  const base = await startMain({ PRIVILEGE_ADMIN_URL: `http://127.0.0.1:${closed}/admin`, PRIVILEGE_TENANT_ID: 'tenant-example', INJECTION_TOGGLE_KEY: KEY });
+  const read = await fetch(`${base}/api/injection/toggle?mode=real`, { headers: H });
+  assert.equal(read.status, 424);
+  assert.match(String(read.headers.get('content-type')), /application\/json/);
+  const body = await read.json() as { ok: boolean; state: { enabled: unknown; lastError: { message: string } | null } };
+  assert.equal(body.ok, false);
+  assert.equal(body.state.enabled, null, 'an unread key is unknown, never claimed on');
+  assert.match(String(body.state.lastError?.message), /ECONNREFUSED|fetch failed|connect/i);
+  const flip = await post(base, '/api/injection/toggle', { on: true, mode: 'real' });
+  assert.equal(flip.status, 424);
+  assert.equal((await flip.json() as { ok: boolean }).ok, false);
+});
+
 test('stopping the lab (SIGTERM) within the 120 s after "off" writes the guardrail back on before it exits', async () => {
   const base = await startMain({ PRIVILEGE_ADMIN_URL: `${stubUrl}/admin`, PRIVILEGE_TENANT_ID: 'tenant-example', INJECTION_TOGGLE_KEY: KEY });
   const server = servers.find(s => s.base === base)!;

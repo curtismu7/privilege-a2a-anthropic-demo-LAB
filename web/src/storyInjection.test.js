@@ -21,7 +21,7 @@ const MAIN = page.slice(page.indexOf('<main id="panel-review"'), page.indexOf("<
 const CHAT_SCRIPT = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes("const messages=document.getElementById('messages')"));
 const INJ_KEYS = STEPS.filter((s) => s.key.startsWith("inj_")).map((s) => s.key);
 const flush = () => new Promise((r) => setTimeout(r, 0));
-const json = (status, body) => ({ ok: status < 400, status, json: async () => body });
+const json = (status, body) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
 const sse = (events) => { const enc = new TextEncoder(); const frames = events.map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`); let i = 0; return { getReader: () => ({ read: async () => (i < frames.length ? { done: false, value: enc.encode(frames[i++]) } : { done: true }) }) }; };
 
 let win; let toggle; let host; let story;
