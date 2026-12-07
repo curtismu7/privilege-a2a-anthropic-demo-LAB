@@ -17,7 +17,8 @@ async function load(fetchImpl: (url: string, init?: RequestInit) => Promise<unkn
   const dom = new JSDOM(renderPage(), { url: 'http://127.0.0.1/', runScripts: 'outside-only' });
   Object.assign(dom.window, { fetch: (url: string, init?: RequestInit) => { requests.push({ url, init }); return fetchImpl(url, init); }, AbortController, TextDecoder });
   dom.window.matchMedia = () => ({ matches: false });
-  dom.window.eval(`var runs=0,active=0,inflight=null,phase='';
+  dom.window.eval(`var uiMode='mock';window.__uiMode=function(){return uiMode};
+    var runs=0,active=0,inflight=null,phase='';
     var messages=document.getElementById('messages');
     function lock(){} function startRun(){} function traceLine(){}
     function verdict(text,tone){const v=document.getElementById('run-verdict');v.textContent=text;v.dataset.tone=tone||'info'}
@@ -100,6 +101,33 @@ test('a reader cancelled outside Reset is a failed run', async () => {
   await wait();
   assert.equal(ended, false);
   assert.equal(dom.window.document.querySelector('#run-verdict')!.textContent, 'Run stopped. See the error above.');
+  dom.window.close();
+});
+
+test('a mode change cannot reuse a toggle read from another mode', async () => {
+  const reads: Array<{ mode: string; resolve: (response: Response) => void }> = [];
+  const infoReads: Array<() => void> = [];
+  const { dom } = await load(url => {
+    if (url.includes('/toggle?mode=')) return new Promise<Response>(resolve => {
+      reads.push({ mode: url.split('mode=')[1], resolve });
+    });
+    return new Promise<Response>(resolve => infoReads.push(() => resolve(config(url))));
+  });
+  infoReads.shift()?.();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(reads.map(read => read.mode), ['mock']);
+  dom.window.eval("uiMode='real';window.dispatchEvent(new CustomEvent('paad:mode',{detail:{mode:'real'}}))");
+  infoReads.shift()?.();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(reads.map(read => read.mode), ['mock', 'real']);
+  reads.find(read => read.mode === 'mock')?.resolve(new Response(JSON.stringify({ state: { enabled: true, simulated: true } })));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(dom.window.document.querySelector('#inj-state')!.getAttribute('data-state'), 'unknown');
+  reads.find(read => read.mode === 'real')?.resolve(new Response(JSON.stringify({ state: { enabled: false, simulated: false } })));
+  await wait();
+  assert.equal(dom.window.document.querySelector('#inj-state')!.getAttribute('data-state'), 'off');
+  assert.doesNotMatch(dom.window.document.querySelector('#inj-state')!.textContent ?? '', /simulated/);
+  assert.equal(JSON.parse(String(dom.window.document.querySelector('#inj-toggle-btn')!.getAttribute('data-next-body') ?? '{}')).mode, undefined);
   dom.window.close();
 });
 

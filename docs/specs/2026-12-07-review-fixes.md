@@ -42,6 +42,13 @@ No vendored edits, Real provider changes, injection toggle/key changes, new depe
 5. An injection stream error after a turn attaches a visible error; a failed toggle read clears stale countdown state and coalesced reads do not overlap. A reader cancelled independently of Reset is a failed run, not silent success.
 6. Long unbroken evidence is wrapped and measured horizontally at desktop/mobile widths; vendor bytes and evidence-document-flow rules are unchanged.
 
+## 2026-12-07 clean-Claude re-review: mode and completion edges
+
+1. Coalesce only toggle reads for the same mode. A mode change starts a fresh read and rejects the earlier response, so simulated state can never choose a Real toggle write and Real state is not exposed in Mock. Regression: `test/injectionStreamUi.test.ts` holds both mode reads and resolves the obsolete one first.
+2. Clear old AWS evidence before setting the new run's custodian `acting` and main-agent `working` states. Those states remain until evidence advances the flow. Regression: `test/awsStreamUi.test.ts` holds the request and measures node state/word pairs before resolving a result.
+3. Treat whitespace-only chat text as no usable answer, matching AWS. The pending message becomes an error, the verdict is denied and `paad:run-end` reports `{ok:false}`. Regression: `test/chatStreamUi.test.ts`.
+4. Measure extreme evidence content by both scroll width and its rendered text range at 1280/375, normal/large text; inspect viewport screenshots. Do not call a page-width assertion sufficient when glyphs extend beyond a clipped pane.
+
 ## Conflict recorded
 
 Handoff step 4 asks the Real line to say that model calls always use the AI Gateway, while requiring the same line to be true and the app supports direct providers. The UI will use truthful general wording and preserve gateway-specific facts in the appropriate route/status views.

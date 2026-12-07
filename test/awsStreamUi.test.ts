@@ -72,6 +72,27 @@ test('Reset aborts AWS and clears its response, trace, reel, flow and typed ques
   dom.window.close();
 });
 
+test('AWS flow stays acting and working while its request is pending, then advances on evidence', async () => {
+  let respond!: (response: Response) => void;
+  const { dom } = await load(url => url === '/aws-agent'
+    ? new Promise<Response>(resolve => { respond = resolve; })
+    : Promise.resolve(new Response(JSON.stringify({ awsAgent: { simulated: true } }))));
+  formSubmit(dom, 'Question');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const state = (id: string) => [
+    (dom.window.document.querySelector(`#aws-n-${id}`) as HTMLElement).dataset.state,
+    dom.window.document.querySelector(`#aws-s-${id}`)!.textContent,
+  ];
+  assert.deepEqual(state('custodian'), ['ok', 'acting']);
+  assert.deepEqual(state('main'), ['working', 'working…']);
+  const trace = JSON.stringify({ kind: 'result', text: 'AWS replied' });
+  respond(new Response(`event: trace\ndata: ${trace}\n\nevent: token\ndata: {"text":"Answer"}\n\nevent: done\ndata: {}\n\n`, { status: 200 }));
+  await wait();
+  assert.deepEqual(state('gateway'), ['ok', 'simulated']);
+  assert.deepEqual(state('aws'), ['ok', 'replied']);
+  dom.window.close();
+});
+
 test('an empty AWS answer and a post-turn stream error are failed runs', async () => {
   const bodies = [
     'event: done\ndata: {}\n\n',

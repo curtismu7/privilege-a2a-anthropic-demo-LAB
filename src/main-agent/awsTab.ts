@@ -219,8 +219,8 @@ async function run(text,refusal){
   text=text.trim();if(!text||send.disabled||inflight)return;
   var ctl=new AbortController();inflight=ctl;
   window.dispatchEvent(new CustomEvent('paad:run-start'));
-  setState('custodian','ok','acting');setState('main','working');
-  clearView();if(reel)reel.clear();busy(true);
+  clearView();setState('custodian','ok','acting');setState('main','working');
+  if(reel)reel.clear();busy(true);
   try{
     var res=await fetch('/aws-agent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(refusal?{message:text,refusal:true}:{message:text}),signal:ctl.signal});
     if(input.value.trim()===text&&!refusal)input.value='';
