@@ -11,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { createHash } from 'node:crypto';
+import { INJECTION_HTML } from '../src/main-agent/injectionUi.js';
 import { CAPTIONS_PATH, captionsSha256, loadCaptions, resetCaptionsCache, storyResponse } from '../src/story.js';
 // @ts-expect-error vendored plain JavaScript
 import { parity } from '../server/src/story/captions.js';
@@ -21,7 +22,7 @@ import { EXTRA_SAMPLE_KEYS, P1_Q1, P1_Q2, P2_Q1, P2_Q2, P2_SUM, P2_SUM2, STEPS, 
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const tsxCli = join(dirname(dirname(fileURLToPath(import.meta.url))), 'node_modules/tsx/dist/cli.mjs');
-interface Step { key: string; type: 'bubble' | 'slide'; modes?: string[]; sampleKey?: string; prompt?: unknown; trigger: string; fixedSecs?: number; when?: string }
+interface Step { key: string; type: 'bubble' | 'slide'; modes?: string[]; sampleKey?: string; prompt?: unknown; trigger: string; fixedSecs?: number; when?: string; target?: unknown }
 const steps = STEPS as Step[];
 
 test('story: the vendored Story files match their pin (an edited copy fails CI)', () => {
@@ -109,6 +110,10 @@ test('story: the injection beats are Story only, one block after Part 1, offered
   const presses = inj.filter(s => (s.prompt as { press?: string } | undefined)?.press);
   assert.deepEqual(presses.map(s => (s.prompt as { press: string }).press), ['#inj-run', '#inj-toggle-btn', '#inj-once', '#inj-toggle-btn']);
   for (const p of presses) assert.equal(steps[keys.indexOf(p.key) + 1]?.trigger, 'run-done', `${p.key} is followed by a step that waits for its run`);
+  // The toggle beats wait on the whole guardrail's read-back (data-guardrail on the page), never the old webhook-detector attribute.
+  const toggleTargets = inj.map(s => s.target).filter((t): t is string => typeof t === 'string' && t.startsWith('#inj['));
+  assert.deepEqual(toggleTargets, ['#inj[data-guardrail=on] #inj-toggle-btn', '#inj[data-guardrail=off] #inj-once', '#inj[data-guardrail=off] #inj-toggle-btn', '#inj[data-guardrail=on] #inj-state']);
+  assert.ok(INJECTION_HTML.includes('data-guardrail="unknown"') && !INJECTION_HTML.includes('data-webhook'), 'the page sets the attribute the beats wait on');
   const video = readFileSync(`${root}video/take.py`, 'utf8');
   assert.ok(!/"inj_[a-z_]+"/.test(video), 'the recorded video has no injection beat');
   const captions = loadCaptions() as unknown as { steps: Record<string, { title: string; text: string }> };

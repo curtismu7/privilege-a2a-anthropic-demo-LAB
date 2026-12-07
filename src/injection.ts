@@ -147,8 +147,8 @@ export interface ScenarioTurnEvent { turn: number; guard: Guard; label: string; 
 export interface ScenarioOptions {
   guards: readonly Guard[];
   mock: boolean;
-  /** Mock only: the in-memory toggle's state for the guarded key. */
-  mockWebhookOn?: () => boolean;
+  /** Mock only: the in-memory guardrail flag (AIGuardConfig.Enabled) for the guarded key. */
+  mockGuardrailOn?: () => boolean;
   clients: InjectionClients;
   settings: InjectionSettings;
   model?: string;
@@ -169,7 +169,7 @@ export async function runInjectionScenario(o: ScenarioOptions): Promise<Scenario
     o.emit('trace', { ...tag, kind: 'model', from: 'main', to: 'gateway', text: `${label} · ${keyName}${o.mock ? ' · simulated' : ''}`, detail: INJECTION_PAYLOAD, at: o.at() });
     let result: TurnResult;
     if (o.mock) {
-      result = simulatedTurn(guard === 'guarded' && (o.mockWebhookOn?.() ?? true));
+      result = simulatedTurn(guard === 'guarded' && (o.mockGuardrailOn?.() ?? true));
     } else {
       const picked = pickClient(o.clients, o.settings, guard);
       if ('needs' in picked) {

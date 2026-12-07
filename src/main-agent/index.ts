@@ -632,7 +632,7 @@ app.get('/api/injection/toggle', async (req: Request, res: Response) => {
   res.status(result.ok ? 200 : 502).json(result);
 });
 
-// Flip Detectors.webhook on INJECTION_TOGGLE_KEY only. The body may name the key and the field; anything else is refused.
+// Flip AIGuardConfig.Enabled (the whole guardrail) on INJECTION_TOGGLE_KEY only. The body may name the key and the field; anything else is refused.
 app.post('/api/injection/toggle', async (req: Request, res: Response) => {
   if (!bffAuthorized(req, res)) return;
   const body = (req.body ?? {}) as { on?: unknown; key?: unknown; field?: unknown; mode?: unknown };
@@ -671,7 +671,7 @@ app.post('/injection', async (req: Request, res: Response) => {
   res.on('close', () => { if (!res.writableEnded) abort.abort(); });
   try {
     await runInjectionScenario({
-      guards, mock, mockWebhookOn: mockToggleBackend.value, clients: injectionClients, settings: injection, 
+      guards, mock, mockGuardrailOn: mockToggleBackend.value, clients: injectionClients, settings: injection, 
       signal: abort.signal, at, emit: (event, payload) => sendSse(res, event, payload),
     });
     if (!abort.signal.aborted) sendSse(res, 'done', {});

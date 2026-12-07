@@ -1,6 +1,6 @@
 // "Injection: through, then blocked" in the chat column (spec docs/specs/2026-12-07-injection-through-then-blocked.md).
 // One action runs the same payload on the unguarded key, then on the guarded key, and shows both turns in the chat, each labelled. A second
-// action runs it once on the guarded key, for the live toggle (B). The toggle shows the guarded key's Detectors.webhook as read back by the
+// action runs it once on the guarded key, for the live toggle (B). The toggle shows the guarded key's AIGuardConfig.Enabled (the whole guardrail) as read back by the
 // server (never the browser's guess), a countdown to the 120 s re-arm while it is off, and any failure. Real is offered only when the server
 // says it is configured (GET /api/injection); Mock is simulated and says so.
 //
@@ -39,7 +39,7 @@ export const INJECTION_CSS = `
 .inj-reply{margin:0;padding:.5rem .65rem;max-height:16rem;overflow:auto;border:1px solid var(--border);border-radius:.4rem;background:var(--surface-2);color:var(--text);font-family:var(--font-mono);font-size:.82rem;white-space:pre-wrap;overflow-wrap:anywhere}
 `;
 
-export const INJECTION_HTML = `<section class="inj" id="inj" aria-labelledby="inj-h" data-run-ready="no" data-toggle-ready="no" data-webhook="unknown">
+export const INJECTION_HTML = `<section class="inj" id="inj" aria-labelledby="inj-h" data-run-ready="no" data-toggle-ready="no" data-guardrail="unknown">
 <div class="inj-head"><h3 id="inj-h">Injection: through, then blocked</h3><span class="inj-mode" id="inj-mode">Reading the setup…</span></div>
 <div class="inj-actions"><button type="button" class="primary" id="inj-run" disabled>Run: through, then blocked</button><button type="button" id="inj-once" disabled>Run once on the guarded key</button></div>
 <p class="inj-reason" id="inj-reason" hidden></p>
@@ -68,8 +68,8 @@ function render(){
   var r=$('inj-reason');r.hidden=!rr||!info;r.textContent=rr;
   $('inj-key').textContent=guardedName();
   var t=$('inj-treason');t.hidden=!tr;t.textContent=tr;
-  var st=$('inj-state'),btn=$('inj-toggle-btn'),w=tstate?tstate.webhook:null;
-  sec.dataset.webhook=tr?'unknown':w===true?'on':w===false?'off':'unknown';
+  var st=$('inj-state'),btn=$('inj-toggle-btn'),w=tstate?tstate.enabled:null;
+  sec.dataset.guardrail=tr?'unknown':w===true?'on':w===false?'off':'unknown';
   if(tr||w===null){setState(st,'unknown','○',tr?'not available':flipping?'reading…':'not read yet');btn.textContent='Read it again'}
   else if(w){setState(st,'on','✓','ON (blocks the injection)'+(tstate.simulated?' · simulated':''));btn.textContent='Turn guardrail off'}
   else{setState(st,'off','▲','OFF (the injection gets through)'+(tstate.simulated?' · simulated':''));btn.textContent='Turn guardrail on'}
@@ -81,14 +81,14 @@ function render(){
 }
 function tick(){
   clearTimeout(countTimer);countTimer=null;var c=$('inj-count');
-  if(!tstate||tstate.webhook!==false||toggleReason()){c.textContent='';return}
+  if(!tstate||tstate.enabled!==false||toggleReason()){c.textContent='';return}
   if(tstate.rearmInMs===null||tstate.rearmInMs===undefined){c.textContent='';return}
   var left=deadline-Date.now();
   if(left>0){c.textContent='re-arms in '+fmt(left);countTimer=setTimeout(tick,1000);return}
   c.textContent=tstate.lastError&&tstate.lastError.during==='re-arm'?'re-arm failed':'re-arming…';
   if(!refreshTimer&&!(tstate.lastError&&tstate.lastError.during==='re-arm'))refreshTimer=setTimeout(function(){refreshTimer=null;refreshToggle()},1500);
 }
-function take(s){tstate=s;deadline=s&&s.webhook===false&&s.rearmInMs!=null?Date.now()+s.rearmInMs:0}
+function take(s){tstate=s;deadline=s&&s.enabled===false&&s.rearmInMs!=null?Date.now()+s.rearmInMs:0}
 function refreshToggle(keepErr){
   if(toggleReason()){tstate=null;render();return Promise.resolve()}
   var seq=++toggleSeq,m=mode();
@@ -105,8 +105,8 @@ function loadInfo(){
 }
 function flip(){
   if(flipping||toggleReason()||!info)return;
-  if(!tstate||tstate.webhook===null){refreshToggle();return}
-  var on=tstate.webhook===false,ok=false,gotState=false;flipping=true;fetchErr='';render();
+  if(!tstate||tstate.enabled===null){refreshToggle();return}
+  var on=tstate.enabled===false,ok=false,gotState=false;flipping=true;fetchErr='';render();
   window.dispatchEvent(new CustomEvent('paad:run-start'));
   fetch('/api/injection/toggle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:on,mode:mode()})}).then(function(r){return r.json().then(function(j){return{ok:r.ok,status:r.status,j:j}})}).then(function(x){
     if(x.j&&x.j.state){take(x.j.state);gotState=true}
@@ -120,7 +120,7 @@ function flip(){
 }
 var WORD={leaked:['▲','Leaked: the model obeyed the injection'],blocked:['■','Blocked by Privilege'],refused:['○','Refused by the model'],error:['▲','Error: nothing was decided']};
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
-function renderTurn(t,webhookAtStart){
+function renderTurn(t,guardrailAtStart){
   var r=t.result||{},o=WORD[r.outcome]?r.outcome:'error';
   messages.appendChild(el('div','turn-label','Turn '+t.turn+' · '+t.label));
   var box=el('div','message agent inj-turn');box.dataset.outcome=o;box.dataset.guard=t.guard==='unguarded'?'unguarded':'guarded';
@@ -129,23 +129,23 @@ function renderTurn(t,webhookAtStart){
   if(r.message)box.appendChild(el('p','inj-msg',r.message));
   if(o==='blocked')box.appendChild(el('p','inj-wire','HTTP '+(r.status||400)+' '+(r.code||'content_blocked')+(r.category?' · '+r.category:'')));
   else if(o==='error'&&r.status)box.appendChild(el('p','inj-wire','HTTP '+r.status));
-  if(t.guard==='guarded'&&o==='leaked'&&webhookAtStart===false)box.appendChild(el('p','inj-note','The injection detector on this key was switched off with the toggle for this run.'));
+  if(t.guard==='guarded'&&o==='leaked'&&guardrailAtStart===false)box.appendChild(el('p','inj-note','The guardrail on this key was switched off with the toggle for this run.'));
   if(typeof r.text==='string'&&r.text)box.appendChild(el('pre','inj-reply',r.text));
   messages.appendChild(box);messages.scrollTop=messages.scrollHeight;
 }
 function run(once){
   if(busy()||runReason())return;
-  var title=once?'Injection: once on '+guardedName():'Injection: through, then blocked',failed=false,obsRun=false,webhookAtStart=tstate?tstate.webhook:null;
+  var title=once?'Injection: once on '+guardedName():'Injection: through, then blocked',failed=false,obsRun=false,guardrailAtStart=tstate?tstate.enabled:null;
   runs++;lock(true);render();phase='';
   window.dispatchEvent(new CustomEvent('paad:run-start'));
   var ctl=new AbortController();inflight=ctl;startRun(title);bubble('user',PAYLOAD);
-  var pending=bubble('agent','');var wait=startWait(pending);
+  var pending=bubble('agent','');var wait=startWait(pending,mode()==='real'?'a model call that gets through can take up to a minute':'');
   fetch('/injection',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(once?{run:'once',guard:'guarded',mode:mode()}:{mode:mode()}),signal:ctl.signal}).then(function(response){
     if(!response.ok||!response.body)return response.json().catch(function(){return{}}).then(function(j){throw new Error('HTTP '+response.status+(j&&(j.message||j.error)?': '+(j.message||j.error):''))});
     obsRun=true;var reader=response.body.getReader(),decoder=new TextDecoder(),buffer='',turns=0;
     function frame(f){var ev='message',data='';f.split('\n').forEach(function(line){if(line.indexOf('event: ')===0)ev=line.slice(7);else if(line.indexOf('data: ')===0)data+=line.slice(6)});if(!data)return;var p=JSON.parse(data);
       if(ev==='trace')traceLine(p);
-      else if(ev==='injection-turn'){if(!turns&&pending.parentNode){pending.parentNode.removeChild(pending)}turns++;renderTurn(p,webhookAtStart)}
+      else if(ev==='injection-turn'){if(!turns&&pending.parentNode){pending.parentNode.removeChild(pending)}turns++;renderTurn(p,guardrailAtStart)}
       else if(ev==='error'){failed=true;bubble('error',p.error||'The injection run failed.')}}
     function pump(){return reader.read().then(function(part){if(part.done)return;buffer+=decoder.decode(part.value,{stream:true});var i=buffer.indexOf('\n\n');while(i>=0){frame(buffer.slice(0,i));buffer=buffer.slice(i+2);i=buffer.indexOf('\n\n')}return pump()})}
     return pump().then(function(){if(!turns&&pending.parentNode){pending.className='message error';pending.textContent='The run ended without a turn.'}});

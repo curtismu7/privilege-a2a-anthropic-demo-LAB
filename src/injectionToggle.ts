@@ -1,13 +1,15 @@
 // The live guardrail toggle (spec docs/specs/2026-12-07-injection-through-then-blocked.md, design (B); owner decisions Q2 and Q3).
-// It flips ONE field, AIGuardConfig.Detectors.webhook, on ONE key, INJECTION_TOGGLE_KEY, through the Privilege admin API on the
+// It flips ONE field, AIGuardConfig.Enabled (the whole AI Guard on that key), on ONE key, INJECTION_TOGGLE_KEY, through the Privilege admin API on the
 // server side (the browser never gets admin access). Every flip is GET-modify-PUT of the whole object, then a re-read: the read-back
 // is the state shown. Flips are serialized. Turning it off arms a 120 s re-arm; the server also re-arms at start-up. Failures are
 // reported, never retried in a loop. Mock is the same object over an in-memory flag: no network.
+// Why not Detectors.webhook alone (measured live 2026-12-07): with only the webhook off, the request passes and the model leaks, but the
+// gateway's built-in detector then blocks the RESPONSE (content_blocked, malicious_content), so the viewer never sees the leak.
 import { randomUUID } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 
-export const TOGGLE_FIELD = 'AIGuardConfig.Detectors.webhook';
+export const TOGGLE_FIELD = 'AIGuardConfig.Enabled';
 export const REARM_MS = 120_000;
 /** The console can take 10-25 s to answer a key read or write (measured live 2026-12-07: a 10 s limit cut off a write that landed). */
 export const ADMIN_TIMEOUT_MS = 45_000;
@@ -100,7 +102,7 @@ export interface ToggleState {
   keyName: string;
   field: typeof TOGGLE_FIELD;
   /** The last value read back from the tenant (or the in-memory flag in Mock); null before the first read. */
-  webhook: boolean | null;
+  enabled: boolean | null;
   readAt: string | null;
   rearmAt: string | null;
   rearmInMs: number | null;
@@ -109,9 +111,9 @@ export interface ToggleState {
 export interface FlipResult { ok: boolean; state: ToggleState; error?: string }
 
 interface Backend {
-  readWebhook(): Promise<boolean>;
+  readEnabled(): Promise<boolean>;
   /** GET-modify-PUT; returns false when no write was needed. */
-  writeWebhook(on: boolean): Promise<boolean>;
+  writeEnabled(on: boolean): Promise<boolean>;
 }
 
 /** A short reason from a failed admin call: status and the API's own message, never the object (it describes a key). */
@@ -125,14 +127,13 @@ function failure(what: string, response: AdminResponse): Error {
   return new Error(`${what} returned HTTP ${response.status}${reason ? `: ${reason}` : ''}`);
 }
 
-function detectorsOf(object: unknown): Record<string, unknown> {
-  // The admin API returns { ObjectMeta: { Name }, Spec: { AIGuardConfig } }.
-  const guard = (object as { Spec?: { AIGuardConfig?: { Detectors?: unknown } } } | null)?.Spec?.AIGuardConfig;
-  const detectors = guard?.Detectors;
-  if (!detectors || typeof detectors !== 'object' || typeof (detectors as { webhook?: unknown }).webhook !== 'boolean') {
+function guardOf(object: unknown): Record<string, unknown> {
+  // The admin API returns { ObjectMeta: { Name }, Spec: { AIGuardConfig: { Enabled, Detectors, Webhook, ... } } }.
+  const guard = (object as { Spec?: { AIGuardConfig?: unknown } } | null)?.Spec?.AIGuardConfig;
+  if (!guard || typeof guard !== 'object' || typeof (guard as { Enabled?: unknown }).Enabled !== 'boolean') {
     throw new Error(`the key has no boolean ${TOGGLE_FIELD}; nothing was written`);
   }
-  return detectors as Record<string, unknown>;
+  return guard as Record<string, unknown>;
 }
 
 export function realBackend(settings: ToggleSettings, transport: AdminTransport = adminTransport(settings)): Backend {
@@ -147,12 +148,12 @@ export function realBackend(settings: ToggleSettings, transport: AdminTransport 
     return object;
   };
   return {
-    async readWebhook() { return detectorsOf(await get()).webhook as boolean; },
-    async writeWebhook(on) {
+    async readEnabled() { return guardOf(await get()).Enabled as boolean; },
+    async writeEnabled(on) {
       const object = await get();
-      const detectors = detectorsOf(object);
-      if (detectors.webhook === on) return false;
-      detectors.webhook = on;
+      const guard = guardOf(object);
+      if (guard.Enabled === on) return false;
+      guard.Enabled = on;
       const response = await transport('PUT', path, JSON.stringify(object));
       if (response.status < 200 || response.status >= 300) throw failure('writing the key', response);
       return true;
@@ -161,11 +162,11 @@ export function realBackend(settings: ToggleSettings, transport: AdminTransport 
 }
 
 export function mockBackend(initial = true): Backend & { value: () => boolean } {
-  let webhook = initial;
+  let enabled = initial;
   return {
-    value: () => webhook,
-    async readWebhook() { return webhook; },
-    async writeWebhook(on) { const changed = webhook !== on; webhook = on; return changed; },
+    value: () => enabled,
+    async readEnabled() { return enabled; },
+    async writeEnabled(on) { const changed = enabled !== on; enabled = on; return changed; },
   };
 }
 
@@ -183,7 +184,7 @@ export function createInjectionToggle(o: { backend: Backend; keyName: string; si
   const rearmMs = o.rearmMs ?? REARM_MS;
   const now = o.now ?? Date.now;
   const log = o.log ?? (line => console.log(line));
-  let webhook: boolean | null = null;
+  let enabled: boolean | null = null;
   let readAt: number | null = null;
   let rearmAt: number | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -192,7 +193,7 @@ export function createInjectionToggle(o: { backend: Backend; keyName: string; si
 
   const iso = (t: number | null) => (t === null ? null : new Date(t).toISOString());
   const state = (): ToggleState => ({
-    simulated: o.simulated, keyName: o.keyName, field: TOGGLE_FIELD, webhook, readAt: iso(readAt), rearmAt: iso(rearmAt),
+    simulated: o.simulated, keyName: o.keyName, field: TOGGLE_FIELD, enabled, readAt: iso(readAt), rearmAt: iso(rearmAt),
     rearmInMs: rearmAt === null ? null : Math.max(0, rearmAt - now()), lastError,
   });
   const clearRearm = () => { if (timer) clearTimeout(timer); timer = null; rearmAt = null; };
@@ -209,7 +210,7 @@ export function createInjectionToggle(o: { backend: Backend; keyName: string; si
     return next;
   };
   const reread = async (): Promise<void> => {
-    try { webhook = await o.backend.readWebhook(); readAt = now(); } catch { /* keep the last known value; the write error is what is shown */ }
+    try { enabled = await o.backend.readEnabled(); readAt = now(); } catch { /* keep the last known value; the write error is what is shown */ }
   };
   const fail = (during: ToggleError['during'], error: unknown): string => {
     const message = error instanceof Error ? error.message : String(error);
@@ -217,13 +218,13 @@ export function createInjectionToggle(o: { backend: Backend; keyName: string; si
     log(`[main] injection toggle ${during} failed for ${o.keyName}: ${message}`);
     return message;
   };
-  const followReadBack = () => { if (webhook === false) { if (rearmAt === null) armRearm(); } else clearRearm(); };
+  const followReadBack = () => { if (enabled === false) { if (rearmAt === null) armRearm(); } else clearRearm(); };
 
   const api: InjectionToggle = {
     state,
     refresh: () => serialize(async () => {
       try {
-        webhook = await o.backend.readWebhook(); readAt = now();
+        enabled = await o.backend.readEnabled(); readAt = now();
         followReadBack();
         return { ok: true, state: state() };
       } catch (error) {
@@ -233,15 +234,15 @@ export function createInjectionToggle(o: { backend: Backend; keyName: string; si
     }),
     set: (on, during = 'toggle') => serialize(async () => {
       try {
-        await o.backend.writeWebhook(on);
-        webhook = await o.backend.readWebhook(); readAt = now();
-        if (webhook === false && !on) armRearm(); else followReadBack();
-        if (webhook !== on) {
-          const message = fail(during, new Error(`the key still reads webhook=${webhook} after the write`));
+        await o.backend.writeEnabled(on);
+        enabled = await o.backend.readEnabled(); readAt = now();
+        if (enabled === false && !on) armRearm(); else followReadBack();
+        if (enabled !== on) {
+          const message = fail(during, new Error(`the key still reads Enabled=${enabled} after the write`));
           return { ok: false, state: state(), error: message };
         }
         lastError = null;
-        log(`[main] injection toggle ${during}: ${o.keyName} ${TOGGLE_FIELD}=${webhook}${o.simulated ? ' (simulated)' : ''}`);
+        log(`[main] injection toggle ${during}: ${o.keyName} ${TOGGLE_FIELD}=${enabled}${o.simulated ? ' (simulated)' : ''}`);
         return { ok: true, state: state() };
       } catch (error) {
         const message = fail(during, error);

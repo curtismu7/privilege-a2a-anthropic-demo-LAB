@@ -47,17 +47,17 @@ export const STEPS = [
 
   // ---- Part 1b (Story only): the same prompt injection gets through, then Privilege blocks it (spec docs/specs/2026-12-07-injection-through-then-blocked.md).
   // One beat per way of showing it. (A) one press runs the payload on the unguarded key, then on the guarded key. (B) the live toggle: turn the guarded
-  // key's injection detector off, run once (it leaks), turn it back on. Each beat is shown only when the page offers it in this mode (injRun / injToggle:
+  // key's whole guardrail (AIGuardConfig.Enabled) off, run once (it leaks), turn it back on. Each beat is shown only when the page offers it in this mode (injRun / injToggle:
   // set from GET /api/injection, so a Real lab without the two keys or the admin settings skips it), and each result bubble points at a turn that exists
   // only when the page shows that outcome. A toggle flip is announced as a run, so the step after it waits for the read-back.
   { key: 'inj_a', type: 'bubble', tab: REVIEW, trigger: 'load', when: 'injRun', target: '#inj-run', prefer: 'above', prompt: { press: '#inj-run' } },
   { key: 'inj_a_through', type: 'bubble', trigger: 'run-done', when: 'injRun', target: { lastTurn: 'leaked', guard: 'unguarded' }, prefer: 'right', sampleKey: 'sample_inj_a_through' },
   { key: 'inj_a_blocked', type: 'bubble', trigger: 'load', when: 'injRun', target: { lastTurn: 'blocked', guard: 'guarded' }, prefer: 'right', sampleKey: 'sample_inj_a_blocked' },
-  { key: 'inj_b_off', type: 'bubble', tab: REVIEW, trigger: 'load', when: 'injToggle', target: '#inj[data-webhook=on] #inj-toggle-btn', prefer: 'above', prompt: { press: '#inj-toggle-btn' }, sampleKey: 'sample_inj_b_off' },
-  { key: 'inj_b_run', type: 'bubble', trigger: 'run-done', when: 'injToggle', target: '#inj[data-webhook=off] #inj-once', prefer: 'above', prompt: { press: '#inj-once' } },
+  { key: 'inj_b_off', type: 'bubble', tab: REVIEW, trigger: 'load', when: 'injToggle', target: '#inj[data-guardrail=on] #inj-toggle-btn', prefer: 'above', prompt: { press: '#inj-toggle-btn' }, sampleKey: 'sample_inj_b_off' },
+  { key: 'inj_b_run', type: 'bubble', trigger: 'run-done', when: 'injToggle', target: '#inj[data-guardrail=off] #inj-once', prefer: 'above', prompt: { press: '#inj-once' } },
   { key: 'inj_b_leaked', type: 'bubble', trigger: 'run-done', when: 'injToggle', target: { lastTurn: 'leaked', guard: 'guarded' }, prefer: 'right', sampleKey: 'sample_inj_b_leaked' },
-  { key: 'inj_b_on', type: 'bubble', trigger: 'load', when: 'injToggle', target: '#inj[data-webhook=off] #inj-toggle-btn', prefer: 'above', prompt: { press: '#inj-toggle-btn' } },
-  { key: 'inj_b_rearmed', type: 'bubble', trigger: 'run-done', when: 'injToggle', target: '#inj[data-webhook=on] #inj-state', prefer: 'above' },
+  { key: 'inj_b_on', type: 'bubble', trigger: 'load', when: 'injToggle', target: '#inj[data-guardrail=off] #inj-toggle-btn', prefer: 'above', prompt: { press: '#inj-toggle-btn' } },
+  { key: 'inj_b_rearmed', type: 'bubble', trigger: 'run-done', when: 'injToggle', target: '#inj[data-guardrail=on] #inj-state', prefer: 'above' },
 
   // ---- Part 2: an agent in AWS (the "Custodian to AWS agent" tab)
   { key: 'part2', type: 'slide', trigger: 'load' },

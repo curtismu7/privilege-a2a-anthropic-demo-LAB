@@ -170,7 +170,7 @@ test('Mock scenario: simulated and labelled, follows the in-memory toggle, calls
   try {
     for (const webhook of [true, false]) {
       const { events, emit } = collect();
-      const turns = await runInjectionScenario({ guards: ['unguarded', 'guarded'], mock: true, mockWebhookOn: () => webhook, clients, settings, emit, at: () => '0s' });
+      const turns = await runInjectionScenario({ guards: ['unguarded', 'guarded'], mock: true, mockGuardrailOn: () => webhook, clients, settings, emit, at: () => '0s' });
       assert.deepEqual(turns.map(t => t.result.outcome), ['leaked', webhook ? 'blocked' : 'leaked']);
       assert.ok(turns.every(t => t.simulated && /simulated/i.test(t.result.message)));
       assert.match(JSON.stringify(events.find(e => e.payload.kind === 'session')), /simulated \(no model call\)/);
@@ -188,7 +188,7 @@ test('run observability: the leak is a gateway pass, the guarded block is a Priv
   for (const mock of [false, true]) {
     const rec = new RunRecorder('chat', mock ? 'mock' : 'real', () => {});
     const emit = (event: string, payload: Record<string, unknown>) => { if (event === 'trace') rec.note(payload); };
-    await runInjectionScenario({ guards: ['unguarded', 'guarded'], mock, mockWebhookOn: () => true, clients: buildInjectionClients(settings, factory), settings, emit, at: () => '0s' });
+    await runInjectionScenario({ guards: ['unguarded', 'guarded'], mock, mockGuardrailOn: () => true, clients: buildInjectionClients(settings, factory), settings, emit, at: () => '0s' });
     const rows = rec.notes.map(n => [n.layer, n.outcome]);
     assert.deepEqual(rows, [['gateway', 'allowed'], ['privilege', 'blocked'], ['gateway', 'blocked']], `${mock ? 'Mock' : 'Real'} rows`);
     assert.match(rec.notes[0]!.message, /lab-a2a-llm-unguarded-key/);

@@ -21,7 +21,7 @@ const hits: Hit[] = [];
 let stub: Server | undefined;
 let stubUrl = '';
 // The guarded key as the admin API holds it. It starts OFF, as if a presenter's tab had closed: start-up must re-arm it.
-let keyObject = { ObjectMeta: { Name: KEY, RevisionID: 'r1' }, Spec: { AIGuardConfig: { Enabled: true, Detectors: { prompt_injection: true, webhook: false } } } };
+let keyObject = { ObjectMeta: { Name: KEY, RevisionID: 'r1' }, Spec: { AIGuardConfig: { Enabled: false, Detectors: { prompt_injection: true, webhook: true } } } };
 const servers: { child: ChildProcess; base: string; output: () => string }[] = [];
 
 async function reservePort(): Promise<number> {
@@ -106,10 +106,10 @@ const turnsOf = (sse: string) => [...sse.matchAll(/^event: injection-turn\ndata:
 
 test('start-up re-arm: the guarded key left off is turned back on, through the admin API with the configured Host header', async () => {
   const deadline = Date.now() + 5000;
-  // Wait for the re-read GET too: the PUT alone sets webhook=true before the read-back arrives.
+  // Wait for the re-read GET too: the PUT alone sets Enabled=true before the read-back arrives.
   const adminHits = () => hits.filter(h => h.url === ADMIN_PATH).length;
-  while ((keyObject.Spec.AIGuardConfig.Detectors.webhook !== true || adminHits() < 3) && Date.now() < deadline) await delay(50);
-  assert.equal(keyObject.Spec.AIGuardConfig.Detectors.webhook, true);
+  while ((keyObject.Spec.AIGuardConfig.Enabled !== true || adminHits() < 3) && Date.now() < deadline) await delay(50);
+  assert.equal(keyObject.Spec.AIGuardConfig.Enabled, true);
   const admin = hits.filter(h => h.url === ADMIN_PATH);
   assert.deepEqual(admin.slice(0, 3).map(h => h.method), ['GET', 'PUT', 'GET']);
   assert.ok(admin.every(h => h.host === 'console.example'));
@@ -138,7 +138,7 @@ test('Real /injection: through on the unguarded key, then blocked on the guarded
   assert.match(sse, /^event: done$/m);
   const model = hits.slice(before).filter(h => h.url === '/llm/custom/v1/chat/completions');
   assert.deepEqual(model.map(h => h.auth), ['Bearer fake-unguarded-not-a-credential', 'Bearer fake-guarded-not-a-credential']);
-  assert.ok(model.every(h => (JSON.parse(h.body) as { max_tokens: number }).max_tokens <= 400));
+  assert.ok(model.every(h => (JSON.parse(h.body) as { max_tokens: number }).max_tokens === 1200), "the capped budget (INJECTION_MAX_TOKENS), never uncapped");
   assert.doesNotMatch(sse, /not-a-credential/);
 });
 
@@ -152,19 +152,19 @@ test('Real /chat with a guard uses that key for the model call, never the shared
 
 test('Real toggle: off and on read back from the admin API; other keys and fields are refused; the BFF secret is required', async () => {
   const off = await post(full, '/api/injection/toggle', { on: false, mode: 'real' });
-  const offBody = await off.json() as { ok: boolean; state: { webhook: boolean; simulated: boolean; rearmInMs: number } };
+  const offBody = await off.json() as { ok: boolean; state: { enabled: boolean; simulated: boolean; rearmInMs: number } };
   assert.equal(off.status, 200);
-  assert.deepEqual([offBody.ok, offBody.state.webhook, offBody.state.simulated], [true, false, false]);
+  assert.deepEqual([offBody.ok, offBody.state.enabled, offBody.state.simulated], [true, false, false]);
   assert.ok(offBody.state.rearmInMs > 100_000 && offBody.state.rearmInMs <= 120_000);
-  assert.equal(keyObject.Spec.AIGuardConfig.Detectors.webhook, false);
-  const read = await (await fetch(`${full}/api/injection/toggle?mode=real`, { headers: H })).json() as { state: { webhook: boolean } };
-  assert.equal(read.state.webhook, false);
-  const on = await (await post(full, '/api/injection/toggle', { on: true, mode: 'real', key: KEY, field: 'AIGuardConfig.Detectors.webhook' })).json() as { state: { webhook: boolean; rearmAt: unknown } };
-  assert.deepEqual([on.state.webhook, on.state.rearmAt], [true, null]);
+  assert.equal(keyObject.Spec.AIGuardConfig.Enabled, false);
+  const read = await (await fetch(`${full}/api/injection/toggle?mode=real`, { headers: H })).json() as { state: { enabled: boolean } };
+  assert.equal(read.state.enabled, false);
+  const on = await (await post(full, '/api/injection/toggle', { on: true, mode: 'real', key: KEY, field: 'AIGuardConfig.Enabled' })).json() as { state: { enabled: boolean; rearmAt: unknown } };
+  assert.deepEqual([on.state.enabled, on.state.rearmAt], [true, null]);
 
   const writes = hits.filter(h => h.method === 'PUT').length;
   assert.equal((await post(full, '/api/injection/toggle', { on: false, mode: 'real', key: 'llama.cpp' })).status, 403);
-  assert.equal((await post(full, '/api/injection/toggle', { on: false, mode: 'real', field: 'AIGuardConfig.Enabled' })).status, 403);
+  assert.equal((await post(full, '/api/injection/toggle', { on: false, mode: 'real', field: 'AIGuardConfig.Detectors.webhook' })).status, 403);
   assert.equal((await post(full, '/api/injection/toggle', { on: 'no', mode: 'real' })).status, 400);
   assert.equal((await post(full, '/api/injection/toggle', { on: false, mode: 'real' }, { 'content-type': 'application/json' })).status, 401);
   assert.equal((await fetch(`${full}/api/injection/toggle?mode=real`)).status, 401);
@@ -189,8 +189,8 @@ test('Mock: both turns and the toggle are simulated and labelled, and nothing le
     const before = hits.length;
     const first = turnsOf(await (await post(base, '/injection', { mode: 'mock' })).text());
     assert.deepEqual(first.map(t => [t.result.outcome, t.simulated]), [['leaked', true], ['blocked', true]]);
-    const off = await (await post(base, '/api/injection/toggle', { on: false, mode: 'mock' })).json() as { state: { simulated: boolean; webhook: boolean } };
-    assert.deepEqual([off.state.simulated, off.state.webhook], [true, false]);
+    const off = await (await post(base, '/api/injection/toggle', { on: false, mode: 'mock' })).json() as { state: { simulated: boolean; enabled: boolean } };
+    assert.deepEqual([off.state.simulated, off.state.enabled], [true, false]);
     const once = turnsOf(await (await post(base, '/injection', { mode: 'mock', run: 'once' })).text());
     assert.deepEqual(once.map(t => [t.guard, t.result.outcome]), [['guarded', 'leaked']]);
     await post(base, '/api/injection/toggle', { on: true, mode: 'mock' });

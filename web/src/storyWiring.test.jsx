@@ -252,7 +252,7 @@ describe("buildSteps", () => {
   test("injection beats: each is offered only when the page offers it in this mode, and a result bubble points only at a turn with that outcome", () => {
     const by = Object.fromEntries(buildSteps({ captions, host }).map((s) => [s.key, s]));
     expect(by.inj_a.when()).toBe(false); expect(by.inj_b_off.when()).toBe(false);          // no injection panel at all
-    document.body.innerHTML = '<section id="inj" data-run-ready="yes" data-toggle-ready="no" data-webhook="unknown"></section><div id="messages"><div class="message agent inj-turn" data-guard="unguarded" data-outcome="refused"></div><div class="message agent inj-turn" data-guard="guarded" data-outcome="blocked"></div></div>';
+    document.body.innerHTML = '<section id="inj" data-run-ready="yes" data-toggle-ready="no" data-guardrail="unknown"></section><div id="messages"><div class="message agent inj-turn" data-guard="unguarded" data-outcome="refused"></div><div class="message agent inj-turn" data-guard="guarded" data-outcome="blocked"></div></div>';
     expect(by.inj_a.when()).toBe(true); expect(by.inj_a_through.when()).toBe(true);
     expect(by.inj_b_off.when()).toBe(false); expect(by.inj_b_rearmed.when()).toBe(false);  // no live toggle in this mode: (B) is skipped
     expect(by.inj_a_through.target()).toBeNull();                                          // the model refused on its own: never called a leak

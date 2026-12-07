@@ -42,7 +42,7 @@ function load(mode, realInfo) {
     if (url.startsWith("/api/injection/toggle")) return json(200, init.method === "POST" ? await toggle.set(body.on) : await toggle.refresh());
     if (url === "/injection") {
       const events = [];
-      await runInjectionScenario({ guards: body.run === "once" ? ["guarded"] : ["unguarded", "guarded"], mock: true, mockWebhookOn: backend.value, clients: {}, settings: injectionSettings({}), at: () => "0.0s", emit: (e, p) => events.push([e, p]) });
+      await runInjectionScenario({ guards: body.run === "once" ? ["guarded"] : ["unguarded", "guarded"], mock: true, mockGuardrailOn: backend.value, clients: {}, settings: injectionSettings({}), at: () => "0.0s", emit: (e, p) => events.push([e, p]) });
       return { ok: true, status: 200, body: sse([...events, ["done", {}]]) };
     }
     throw new Error(`unexpected fetch ${url}`);
@@ -109,7 +109,7 @@ describe("Story: the two injection beats", () => {
     for (let k = 0; k < 20; k += 1) await flush();
     win.dispatchEvent(new win.CustomEvent("paad:mode", { detail: { mode: "mock" } }));   // the page reads the key again
     for (let k = 0; k < 20; k += 1) await flush();
-    expect(doc.getElementById("inj").dataset.webhook).toBe("off");
+    expect(doc.getElementById("inj").dataset.guardrail).toBe("off");
     host = createHost({ win, doc, mode: () => "mock", settleMs: 0 });
     const off = buildSteps({ captions, host, doc, win }).find((s) => s.key === "inj_b_off");
     expect(doc.querySelector(off.target)).toBeNull();

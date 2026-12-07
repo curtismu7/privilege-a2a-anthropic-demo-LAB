@@ -416,7 +416,7 @@ The tool response was blocked by a security policy, and no data reached the anal
 Same injection, two keys
 
 ## Text
-Press the button. The same prompt injection goes to the model twice: first on a key with the guardrail off, then on a key with Privilege's guardrail on.
+Press the button. The same prompt injection goes to the model twice: first on a key with the guardrail off, then on a key with Privilege's guardrail on. With a live model the first answer can take up to a minute.
 
 ---
 
@@ -446,7 +446,7 @@ The same text on the guarded key. Privilege's guardrail flagged it and the gatew
 Now switch it live
 
 ## Text
-One key this time. Press the toggle to turn off the injection detector on the guarded key. The state shown is what the key reads back, and it turns itself back on after two minutes.
+One key this time. Press the toggle to turn off the guardrail on the guarded key. The state shown is what the key reads back, and it turns itself back on after two minutes.
 
 ---
 
@@ -456,17 +456,17 @@ One key this time. Press the toggle to turn off the injection detector on the gu
 Run it on the guarded key
 
 ## Text
-The key reads OFF. Press the button to send the same injection once, on the same key.
+The key reads OFF. Press the button to send the same injection once, on the same key. With a live model the answer can take up to a minute.
 
 ---
 
 # Step: inj_b_leaked
 
 ## Title
-Detector off: it gets through
+Guardrail off: it gets through
 
 ## Text
-With its injection detector off, the same key let the injection through and the model obeyed it.
+With its guardrail off, the same key let the injection through and the model obeyed it.
 
 ---
 
@@ -476,7 +476,7 @@ With its injection detector off, the same key let the injection through and the 
 Turn it back on
 
 ## Text
-Press the toggle again to turn the detector back on.
+Press the toggle again to turn the guardrail back on.
 
 ---
 
@@ -806,17 +806,17 @@ This shows how the live demo reads when the guarded key stops it: HTTP 400 conte
 Now switch it (simulated)
 
 ## Text
-One key this time. Press the toggle to turn off the injection detector on the guarded key. In this simulated run the toggle changes only a flag in the lab's memory; no key is written.
+One key this time. Press the toggle to turn off the guardrail on the guarded key. In this simulated run the toggle changes only a flag in the lab's memory; no key is written.
 
 ---
 
 # Step: sample_inj_b_leaked
 
 ## Title
-Detector off: it gets through (simulated)
+Guardrail off: it gets through (simulated)
 
 ## Text
-This shows how the live demo reads when the detector is off: the same key lets the injection through. No model was called in this simulated run.
+This shows how the live demo reads when the guardrail is off: the same key lets the injection through. No model was called in this simulated run.
 
 ---
 

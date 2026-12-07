@@ -19,20 +19,20 @@ async function settle() { for (let k = 0; k < 30; k += 1) await flush(); }
 
 const KEYS = { unguarded: "lab-a2a-llm-unguarded-key", guarded: "lab-a2a-llm-guarded-key" };
 const NEEDS = ["MAIN_AGENT_LLAMACPP_KEY_UNGUARDED", "MAIN_AGENT_LLAMACPP_KEY_GUARDED"];
-const state = (over = {}) => ({ simulated: true, keyName: KEYS.guarded, field: "AIGuardConfig.Detectors.webhook", webhook: true, readAt: "t", rearmAt: null, rearmInMs: null, lastError: null, ...over });
+const state = (over = {}) => ({ simulated: true, keyName: KEYS.guarded, field: "AIGuardConfig.Enabled", enabled: true, readAt: "t", rearmAt: null, rearmInMs: null, lastError: null, ...over });
 const info = ({ mode = "mock", run = true, toggle = true, st = state() } = {}) => ({
   mode, payloadGuards: ["unguarded", "guarded"],
   scenario: { realAvailable: run, needs: run ? [] : NEEDS, keyNames: KEYS },
-  toggle: { realAvailable: toggle, needs: toggle ? [] : ["PRIVILEGE_ADMIN_URL", "PRIVILEGE_TENANT_ID"], field: "AIGuardConfig.Detectors.webhook", state: st },
+  toggle: { realAvailable: toggle, needs: toggle ? [] : ["PRIVILEGE_ADMIN_URL", "PRIVILEGE_TENANT_ID"], field: "AIGuardConfig.Enabled", state: st },
 });
 const sse = (events) => events.map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`);
 const stream = (frames) => { const enc = new TextEncoder(); let i = 0; return { getReader: () => ({ read: async () => (i < frames.length ? { done: false, value: enc.encode(frames[i++]) } : { done: true }) }) }; };
 const json = (status, body) => ({ ok: status < 400, status, json: async () => body });
 
 /** The Mock scenario's own stream, made by the server's code (runInjectionScenario with mock: true). */
-async function mockFrames(webhookOn = true, guards = ["unguarded", "guarded"]) {
+async function mockFrames(guardrailOn = true, guards = ["unguarded", "guarded"]) {
   const events = [];
-  await runInjectionScenario({ guards, mock: true, mockWebhookOn: () => webhookOn, clients: {}, settings: injectionSettings({}), at: () => "0.0s", emit: (e, p) => events.push([e, p]) });
+  await runInjectionScenario({ guards, mock: true, mockGuardrailOn: () => guardrailOn, clients: {}, settings: injectionSettings({}), at: () => "0.0s", emit: (e, p) => events.push([e, p]) });
   return sse([...events, ["done", {}]]);
 }
 const realTurn = (turn, guard, result) => ["injection-turn", { turn, guard, label: guard === "unguarded" ? "Guardrail OFF — unprotected" : "Guardrail ON", keyName: KEYS[guard], simulated: false, result }];
@@ -104,7 +104,7 @@ describe("Mock: simulated, labelled, nothing leaves the page but the lab's own A
     let now = 1_000_000;
     const events = load({ routes: {
       info: () => json(200, info()), toggleGet: () => json(200, { ok: true, state: state() }),
-      togglePost: (b) => json(200, { ok: true, state: state(b.on ? {} : { webhook: false, rearmAt: "x", rearmInMs: 120000 }) }),
+      togglePost: (b) => json(200, { ok: true, state: state(b.on ? {} : { enabled: false, rearmAt: "x", rearmInMs: 120000 }) }),
     } });
     win.Date.now = () => now;
     await settle();
@@ -115,7 +115,7 @@ describe("Mock: simulated, labelled, nothing leaves the page but the lab's own A
     await settle();
     expect(posts("/api/injection/toggle")).toEqual([{ on: false, mode: "mock" }]);
     expect($("inj-state").dataset.state).toBe("off"); expect($("inj-state").textContent).toMatch(/▲\s*OFF/);
-    expect($("inj").dataset.webhook).toBe("off");
+    expect($("inj").dataset.guardrail).toBe("off");
     expect($("inj-count").textContent).toBe("re-arms in 2:00");
     now += 61_000; win.dispatchEvent(new win.CustomEvent("paad:run-end", { detail: { ok: true } }));   // any render re-reads the clock
     expect($("inj-count").textContent).toBe("re-arms in 0:59");
@@ -128,9 +128,9 @@ describe("Mock: simulated, labelled, nothing leaves the page but the lab's own A
     expect(events.filter(([t]) => t === "paad:run-end").map(([, d]) => d.ok)).toEqual([true, true, true]);   // two flips, plus the clock nudge above
   });
 
-  test("with the simulated toggle off, a run once on the guarded key leaks and the turn says the detector was switched off", async () => {
+  test("with the simulated toggle off, a run once on the guarded key leaks and the turn says the guardrail was switched off", async () => {
     const frames = await mockFrames(false, ["guarded"]);
-    load({ routes: { info: () => json(200, info({ st: state({ webhook: false, rearmInMs: 90000 }) })), toggleGet: () => json(200, { ok: true, state: state({ webhook: false, rearmInMs: 90000 }) }), injection: () => ({ ok: true, status: 200, body: stream(frames) }) } });
+    load({ routes: { info: () => json(200, info({ st: state({ enabled: false, rearmInMs: 90000 }) })), toggleGet: () => json(200, { ok: true, state: state({ enabled: false, rearmInMs: 90000 }) }), injection: () => ({ ok: true, status: 200, body: stream(frames) }) } });
     await settle();
     $("inj-once").click(); await settle();
     expect(posts("/injection")).toEqual([{ run: "once", guard: "guarded", mode: "mock" }]);
@@ -169,6 +169,14 @@ describe("Real: offered only when the server says it is configured", () => {
     expect(off.querySelector(".inj-sim")).toBeNull(); expect(on.querySelector(".inj-sim")).toBeNull();
     expect(on.querySelector(".inj-wire").textContent).toBe("HTTP 400 content_blocked · external_guardrail");
     expect($("inj-state").textContent).not.toMatch(/simulated/);
+  });
+
+  test("while a Real turn is waiting, the page says a model call that gets through can take up to a minute (measured 30-80 s)", async () => {
+    load({ mode: "real", routes: { info: () => json(200, info({ mode: "real" })), toggleGet: () => json(200, { ok: true, state: state({ simulated: false }) }), injection: () => new Promise(() => {}) } });
+    await settle();
+    $("inj-run").click(); await settle();
+    const wait = $("messages").querySelector(".wait-secs");
+    expect(wait.textContent).toMatch(/^Working 0s - a model call that gets through can take up to a minute$/);
   });
 
   test("the model refusing on its own is never shown as a Privilege block", async () => {
@@ -219,7 +227,7 @@ describe("the toggle shows failures and never retries", () => {
   });
 
   test("a failed re-arm is shown as an error, with no countdown left to wait for", async () => {
-    load({ mode: "real", routes: { info: () => json(200, info({ mode: "real" })), toggleGet: () => json(200, { ok: true, state: state({ simulated: false, webhook: false, rearmInMs: 0, lastError: { at: "t", during: "re-arm", message: "the console answered HTTP 500." } }) }) } });
+    load({ mode: "real", routes: { info: () => json(200, info({ mode: "real" })), toggleGet: () => json(200, { ok: true, state: state({ simulated: false, enabled: false, rearmInMs: 0, lastError: { at: "t", during: "re-arm", message: "the console answered HTTP 500." } }) }) } });
     await settle();
     expect($("inj-state").dataset.state).toBe("off");
     expect($("inj-err").textContent).toMatch(/^Re-arm failed: the console answered HTTP 500\./);
