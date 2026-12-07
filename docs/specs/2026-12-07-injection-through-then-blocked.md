@@ -39,8 +39,10 @@ live** on one key.
   check is "the reply quotes instructions the model was given", not one exact text.
 - From inside the lab container the console API answers on the Docker host's address and the console's
   port (TLS server name and Host header set to the console's own name); a no-op write on the guarded key returned 200.
-- Latency: the unguarded run must cap `max_tokens` (e.g. 400) so the leak shows in seconds, not minutes;
-  measure before the video.
+- Latency: the unguarded run caps `max_tokens` so the leak shows in under a minute, not minutes. Measured 2026-12-07 on
+  gpt-oss-20b: it reasons for 400-550 tokens first, so a 400 cap returned no text (2/2); 1200 leaks (557-687 tokens,
+  48-63 s). Most of that time is the shared model server, not the tokens: with low reasoning effort the answer is
+  about 196 tokens and still took 22-50 s.
 
 ## Design
 - Two new llm-only keys on the llama.cpp lane, created by the owner in the console (agents are

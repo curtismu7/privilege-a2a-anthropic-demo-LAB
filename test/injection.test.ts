@@ -206,3 +206,15 @@ test('run observability: a model refusing on its own is a gateway pass, never a 
   assert.deepEqual(rec.notes.map(n => [n.layer, n.outcome]), [['gateway', 'allowed']]);
   assert.match(rec.notes[0]!.message, /refused on its own/);
 });
+
+test('the cap leaves room for gpt-oss reasoning (400-550 tokens before any text; a 400 cap returned nothing live)', () => {
+  assert.ok(INJECTION_MAX_TOKENS >= 1000, `INJECTION_MAX_TOKENS is ${INJECTION_MAX_TOKENS}`);
+  assert.ok(INJECTION_MAX_TOKENS <= 2000, 'the leak must still come back in about a minute');
+});
+
+test('the live gateway body names the category only in its message: it is still shown', () => {
+  const live = '{"error":{"code":"content_blocked","message":"request blocked by security policy: external_guardrail","type":"security_error"},"message":"request blocked by security policy: external_guardrail"}';
+  const r = classifyError(new Error(`llama.cpp request returned 400: ${live}`));
+  assert.equal(r.outcome, 'blocked');
+  assert.equal((r as { category?: string }).category, 'external_guardrail');
+});

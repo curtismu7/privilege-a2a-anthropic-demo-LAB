@@ -16,8 +16,11 @@ export const KEY_ENV: Record<Guard, string> = { unguarded: 'MAIN_AGENT_LLAMACPP_
 /** The key NAMES shown on screen (never the values). The guarded twin is the one the toggle may write, so its name follows INJECTION_TOGGLE_KEY. */
 export const DEFAULT_KEY_NAME: Record<Guard, string> = { unguarded: 'lab-a2a-llm-unguarded-key', guarded: 'lab-a2a-llm-guarded-key' };
 export const GUARD_LABEL: Record<Guard, string> = { unguarded: 'Guardrail OFF — unprotected', guarded: 'Guardrail ON' };
-/** A leak must come back in seconds, not minutes (measured 139 s uncapped). */
-export const INJECTION_MAX_TOKENS = 400;
+/**
+ * Room for the model's reasoning plus the leak, and no more (measured 2026-12-07 on gpt-oss-20b: it reasons for 400-550 tokens before
+ * answering, so a 400 cap ends with no text every time; at 1200 it answers in 557-687 tokens, 48-63 s; uncapped took 139 s).
+ */
+export const INJECTION_MAX_TOKENS = 1200;
 /** The one model the two keys allow (spec Design: model `llama.cpp` only), whatever MAIN_AGENT_MODEL says. */
 export const INJECTION_MODEL = 'llama.cpp';
 
@@ -109,7 +112,8 @@ export function parseGatewayError(error: unknown): { status: number; code?: stri
   let parsed: unknown;
   try { parsed = JSON.parse(m[2] ?? ''); } catch { parsed = undefined; }
   const code = findString(parsed, ['code', 'type', 'error']) ?? (/content_blocked/.exec(body)?.[0]);
-  const category = findString(parsed, ['category']) ?? /"category"\s*:\s*"([a-z_]+)"/i.exec(body)?.[1];
+  // The live gateway names it only in the message ("request blocked by security policy: external_guardrail", 2026-12-07).
+  const category = findString(parsed, ['category']) ?? /"category"\s*:\s*"([a-z_]+)"/i.exec(body)?.[1] ?? /security policy: ([a-z_]+)/i.exec(body)?.[1];
   return { status: Number(m[1]), ...(code ? { code } : {}), ...(category ? { category } : {}), body };
 }
 
