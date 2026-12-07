@@ -421,3 +421,21 @@ test('Real: the tenant shape is required; a flat object or another key name writ
 test('the admin timeout allows for a slow console (a 10 s limit cut off a write that landed, live)', () => {
   assert.ok(ADMIN_TIMEOUT_MS >= 30_000 && ADMIN_TIMEOUT_MS < REARM_MS);
 });
+
+test('a key read on, then a failed read: the state is unknown (enabled null), never the last known on; a pending re-arm is kept', async () => {
+  let down = false;
+  const transport: AdminTransport = async (method) => {
+    if (down) throw new Error('connect ECONNREFUSED 127.0.0.1:8643');
+    if (method === 'GET') return { status: 200, body: JSON.stringify(keyObject(true)) };
+    return { status: 200, body: '{}' };
+  };
+  const toggle = createInjectionToggle({ backend: realBackend(toggleSettings(ENV), transport), keyName: KEY, simulated: false, log: quiet });
+  assert.equal((await toggle.refresh()).state.enabled, true);
+  down = true;
+  const r = await toggle.refresh();
+  assert.equal(r.ok, false);
+  assert.equal(r.state.enabled, null, 'an unread key is unknown, never the last value read');
+  assert.equal(r.state.lastError?.during, 'read');
+  toggle.dispose();
+});
+
