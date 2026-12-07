@@ -52,7 +52,7 @@ export const INJECTION_HTML = `<details class="inj" id="inj" aria-labelledby="in
 const SCRIPT_BODY = String.raw`(function(){
 var PAYLOAD=__PAYLOAD__;
 var $=function(id){return document.getElementById(id)};
-var info=null,tstate=null,alerted='',flipping=false,runs=0,active=0,deadline=0,countTimer=null,refreshTimer=null,infoSeq=0,toggleSeq=0,fetchErr='';
+var info=null,tstate=null,alerted='',setupErr='',flipping=false,runs=0,active=0,deadline=0,countTimer=null,refreshTimer=null,infoSeq=0,toggleSeq=0,fetchErr='';
 function mode(){return window.__uiMode&&window.__uiMode()==='real'?'real':'mock'}
 function busy(){return runs>0||active>0||(typeof inflight!=='undefined'&&!!inflight)}
 function runReason(){if(!info)return 'Reading the setup…';if(mode()==='mock')return '';return info.scenario.realAvailable?'':'Real needs '+info.scenario.needs.join(', ')+' in this lab’s .env. Switch to Mock to see it simulated.'}
@@ -64,7 +64,7 @@ function fmt(ms){var s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':
 function setState(el,state,shape,word){el.dataset.state=state;el.querySelector('.inj-shape').textContent=shape;el.querySelector('.inj-word').textContent=word}
 function render(){
   var m=mode(),rr=runReason(),tr=toggleReason(),sec=$('inj');
-  $('inj-mode').textContent=m==='mock'?'Mock: simulated. No model is called, and the toggle changes only a flag in this lab’s memory.':'Real: your gateway, the two llm-only keys, and the guarded key’s live setting.';
+  $('inj-mode').textContent=setupErr?setupErr:m==='mock'?'Mock: simulated. No model is called, and the toggle changes only a flag in this lab’s memory.':'Real: your gateway, the two llm-only keys, and the guarded key’s live setting.';
   sec.dataset.runReady=info&&!rr?'yes':'no';
   sec.dataset.toggleReady=info&&!tr?'yes':'no';
   $('inj-run').disabled=busy()||!!rr;$('inj-once').disabled=busy()||!!rr;
@@ -113,7 +113,7 @@ function refreshToggle(keepErr){
 }
 function loadInfo(){
   var seq=++infoSeq;
-  return fetch('/api/injection',{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(function(j){if(seq!==infoSeq)return;info=j;fetchErr='';render();return refreshToggle()}).catch(function(err){if(seq!==infoSeq)return;info=null;$('inj-mode').textContent='The injection demo could not read its setup: '+err.message;render();$('inj').open=true});
+  return fetch('/api/injection',{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(function(j){if(seq!==infoSeq)return;info=j;fetchErr='';setupErr='';render();return refreshToggle()}).catch(function(err){if(seq!==infoSeq)return;info=null;setupErr='The injection demo could not read its setup: '+err.message;render();$('inj').open=true});
 }
 function flip(){
   if(flipping||busy()||toggleReason()||!info)return;
