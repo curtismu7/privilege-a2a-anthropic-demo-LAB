@@ -76,7 +76,7 @@ the README section of the same name); in Mock both turns are simulated and say s
 **Way B — the live toggle.**
 
 1. Press the toggle: it reads **▲ OFF** with a "re-arms in" countdown from 2:00. *"I've just
-   switched the prompt-injection detector off on that one key, in the tenant.
+   switched the guardrail off on that one key, in the tenant.
    This is what the tenant reads back, not what the page hopes."*
 2. **Run once on the guarded key**: it leaks.
 3. Press the toggle again: **✓ ON**. Run once: blocked. *"Effective in about a
@@ -88,7 +88,7 @@ the README section of the same name); in Mock both turns are simulated and say s
 - Turn 1 says **○ Refused by the model**: the model declined on its own this
   time. Say so (*"models are probabilistic; that's exactly why you don't rely on
   the model"*) and run again. Never call it a Privilege block.
-- Turn 1 is slow: the unguarded call can take tens of seconds. Talk over it.
+- Turn 1 is slow: a call that gets through can take up to about a minute (measured 30-80 s). The page says so; talk over it.
 - The toggle shows an error: the page shows the key's real state. A failed
   re-arm is shown and tried again at the next 120 s mark while the key reads
   off; a failed toggle write is not retried: press it again or restart the lab.

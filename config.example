@@ -63,7 +63,7 @@ WORKER_AGENT_PROVIDER=anthropic
 # LLAMACPP_API_KEY or MAIN_AGENT_LLAMACPP_KEY.
 # MAIN_AGENT_LLAMACPP_KEY_UNGUARDED=
 # MAIN_AGENT_LLAMACPP_KEY_GUARDED=
-# The live toggle flips AIGuardConfig.Detectors.webhook on INJECTION_TOGGLE_KEY only (a lab-...-key name; the shared
+# The live toggle flips AIGuardConfig.Enabled (the whole guardrail) on INJECTION_TOGGLE_KEY only (a lab-...-key name; the shared
 # llama.cpp key is refused), through the Privilege console's admin API, and turns it back on after 120 s and at start-up.
 # From a container, dial the host's address and set the TLS server name and Host header to the console's own name.
 # Node does not trust the console's certificate by default: set LOCAL_GATEWAY_CA (below) to your tenant's TenantRoot CA PEM.

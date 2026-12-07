@@ -198,7 +198,7 @@ Only if you want the panel **Injection: through, then blocked** live (README sec
 
 1. **Two llm-only keys** (Agent Registry, Add Agent), named per the Privilege naming convention:
    - `lab-a2a-llm-unguarded-key`: scope `llm` only; the llama.cpp lane's provider and route; allowed model `llama.cpp` only; RPM 20, TPM 20000; **Budget USD 0** (a USD budget refuses unpriced models); about 90 days' expiry; no apps; **AI Guard off**.
-   - `lab-a2a-llm-guarded-key`: the same, with **AI Guard on**, copied from the guardrail that blocks prompt injection on your llama.cpp key (all detectors, the prompt-injection sidecar webhook, fail-closed). Check the webhook's roles through the API after saving: the console does not set them.
+   - `lab-a2a-llm-guarded-key`: the same, with **AI Guard on**, copied from the guardrail that blocks prompt injection on your llama.cpp key (all detectors, the prompt-injection sidecar webhook, fail-closed). Then set the webhook's roles through the API (the console does not set them) to `user_prompt` and `tool_result` only, **not** `system_prompt`: the injection classifier flags short "You are…" system prompts (it scored the lab's own concierge prompt 0.95), so with `system_prompt` on the guarded key refuses every request. The lab's system prompt is fixed on the server, so it does not need screening; the injection arrives as the user prompt and is still blocked.
    - Neither key gets an app, so neither gets a grant. Mark the guarded key (tag and description) as this lab's: nothing else may toggle it.
 2. **Put the virtual keys in this lab's `.env`** (beside the compose file), and the toggle's settings if you want it:
 
@@ -214,12 +214,12 @@ PRIVILEGE_ADMIN_HOST_HEADER=<the same name, only when dialling another address>
 ```
 
 - The scenario never falls back to `LLAMACPP_API_KEY` or `MAIN_AGENT_LLAMACPP_KEY`; with either key unset it says `needs <variable>` and sends nothing.
-- The toggle writes one field, `AIGuardConfig.Detectors.webhook`, on the key named by `INJECTION_TOGGLE_KEY` only. The name must look like `lab-…-key`; the shared `llama.cpp` key is always refused. Every flip reads the whole key, changes that field, writes it back and reads it again, and the page shows the read-back.
+- The toggle writes one field, `AIGuardConfig.Enabled` (the whole AI Guard on that key), on the key named by `INJECTION_TOGGLE_KEY` only. Switching off only the webhook detector (`Detectors.webhook`) is not enough: the request then passes and the model leaks, but the gateway's built-in detector blocks the response (`content_blocked`, `malicious_content`), so the viewer never sees the leak. The name must look like `lab-…-key`; the shared `llama.cpp` key is always refused. Every flip reads the whole key, changes that field, writes it back and reads it again, and the page shows the read-back.
 - The admin API is the console's, served by the Privilege desktop app on the host. From Docker, dial the host's address and set the server name and Host header to the console's own name.
 - Node does not trust the console's certificate on its own (`self-signed certificate in certificate chain`). Its chain ends at your tenant's `TenantRoot` CA: save that certificate as a PEM file and set `LOCAL_GATEWAY_CA` to its path, as for a local gateway. Certificate checking stays on. Get the PEM with `openssl s_client -connect <console address>:<port> -showcerts` (the last certificate in the chain). It is a public certificate, not a secret.
-- Turning the detector off arms a 120 s re-arm, and the lab turns it back on at start-up. A failed re-arm is shown and tried again at the next 120 s mark while the key reads off; a failed toggle write is not retried.
+- Turning the guardrail off arms a 120 s re-arm, and the lab turns it back on at start-up. A failed re-arm is shown and tried again at the next 120 s mark while the key reads off; a failed toggle write is not retried.
 
-Check it: **Run: through, then blocked** should show turn 1 leaking the model's instructions and turn 2 `HTTP 400 content_blocked`. The model may refuse on its own; that turn says so and is not a Privilege block. Run again.
+Check it: **Run: through, then blocked** should show turn 1 leaking the model's instructions and turn 2 `HTTP 400 content_blocked`. The model may refuse on its own; that turn says so and is not a Privilege block. Run again. Turn 1 can take up to about a minute (measured 30-80 s on a shared model server); turn 2 is blocked in about a second.
 
 ## 4. The AWS agent (the "Custodian to AWS agent" tab)
 
