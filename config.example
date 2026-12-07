@@ -43,6 +43,20 @@ WORKER_AGENT_PROVIDER=anthropic
 # GROQ_TIMEOUT_MS=30000
 # MAIN_AGENT_MODEL=openai/gpt-oss-120b
 
+# Polaris (Ping's LLM gateway) through Privilege, with the llamacpp provider: the
+# gateway's custom lane speaks OpenAI chat completions and its polaris-bridge
+# sidecar translates them to Polaris. Each agent has its own Privilege key, so the
+# per-agent cost split stays: lab-a2a-llm-main-key and lab-a2a-llm-worker-key
+# (values in ~/.config/demo-kit/a2a-polaris-keys.env and Bitwarden). The model
+# must be one of the three Polaris models on those keys.
+# MAIN_AGENT_PROVIDER=llamacpp
+# WORKER_AGENT_PROVIDER=llamacpp
+# LLAMACPP_BASE_URL=https://mcpgw-pingid.ai-demo.ping-devops.com/llm/custom/v1
+# MAIN_AGENT_LLAMACPP_KEY=
+# WORKER_AGENT_LLAMACPP_KEY=
+# MAIN_AGENT_MODEL=anthropic.Polaris.Model.Smart.High
+# WORKER_AGENT_MODEL=anthropic.Polaris.Model.Smart.Low
+
 # Google agents call Gemini's generateContent API. To route through Privilege,
 # use https://<gateway>/llm/google. Leave blank to call Google directly with
 # the Gemini keys below.
