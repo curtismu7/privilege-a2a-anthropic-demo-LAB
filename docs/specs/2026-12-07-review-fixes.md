@@ -26,6 +26,11 @@ Repair the blocking regressions found by the clean review of PR #98, preserving 
 
 No vendored edits, Real provider changes, injection toggle/key changes, new dependencies, live services, deployment or merge.
 
+## 2026-12-07 exact-head review: two additional regressions
+
+1. With the observability drawer closed, a tall desktop trace must flow below the drawer, never paint over it. Only the chat transcript is height-bounded; the trace remains uncapped without an inner scroller. Browser geometry checks both closed and open drawers after several synthetic runs.
+2. Injection runs set the shared verdict to in progress, success or failure, including an SSE `error` frame. Aborted Reset leaves the Ready verdict. Test the rendered injection script with loopback Responses and all existing event emissions; do not alter injection requests, key settings or re-arm.
+
 ## Conflict recorded
 
 Handoff step 4 asks the Real line to say that model calls always use the AI Gateway, while requiring the same line to be true and the app supports direct providers. The UI will use truthful general wording and preserve gateway-specific facts in the appropriate route/status views.
