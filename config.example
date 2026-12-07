@@ -57,6 +57,21 @@ WORKER_AGENT_PROVIDER=anthropic
 # MAIN_AGENT_MODEL=anthropic.Polaris.Model.Smart.High
 # WORKER_AGENT_MODEL=anthropic.Polaris.Model.Smart.Low
 
+# Optional (Real): "Injection gets through, then Privilege blocks it" (spec docs/specs/2026-12-07-injection-through-then-blocked.md).
+# Two llm-only keys on the llama.cpp lane (LLAMACPP_BASE_URL above, model llama.cpp): lab-a2a-llm-unguarded-key (AI Guard off)
+# and lab-a2a-llm-guarded-key (AI Guard on). With either one unset the scenario is Mock only; it never falls back to
+# LLAMACPP_API_KEY or MAIN_AGENT_LLAMACPP_KEY.
+# MAIN_AGENT_LLAMACPP_KEY_UNGUARDED=
+# MAIN_AGENT_LLAMACPP_KEY_GUARDED=
+# The live toggle flips AIGuardConfig.Detectors.webhook on INJECTION_TOGGLE_KEY only (a lab-...-key name; the shared
+# llama.cpp key is refused), through the Privilege console's admin API, and turns it back on after 120 s and at start-up.
+# From a container, dial the host's address and set the TLS server name and Host header to the console's own name.
+# PRIVILEGE_ADMIN_URL=https://console.example:8643
+# PRIVILEGE_TENANT_ID=
+# INJECTION_TOGGLE_KEY=lab-a2a-llm-guarded-key
+# PRIVILEGE_ADMIN_SERVERNAME=
+# PRIVILEGE_ADMIN_HOST_HEADER=
+
 # Google agents call Gemini's generateContent API. To route through Privilege,
 # use https://<gateway>/llm/google. Leave blank to call Google directly with
 # the Gemini keys below.

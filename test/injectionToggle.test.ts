@@ -1,0 +1,201 @@
+// The live guardrail toggle (spec docs/specs/2026-12-07-injection-through-then-blocked.md, design (B), Q2, Q3): one key, one field,
+// GET-modify-PUT then re-read, serialized, re-armed after 120 s and at start-up, failures shown. The admin API is a stub; no real host.
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import type { RequestOptions } from 'node:https';
+import { mock, test } from 'node:test';
+
+import {
+  adminTransport, allowListError, createInjectionToggle, mockBackend, REARM_MS, realBackend, TOGGLE_FIELD, toggleSettings,
+  type AdminTransport, type ToggleSettings,
+} from '../src/injectionToggle.js';
+
+const KEY = 'lab-a2a-llm-guarded-key';
+const ENV = { PRIVILEGE_ADMIN_URL: 'https://console.example:8643', PRIVILEGE_TENANT_ID: 'tenant-example', INJECTION_TOGGLE_KEY: KEY };
+const PATH = `/api/tenant-example/v1/agentaccesskeys/default/${KEY}`;
+
+function keyObject(webhook: boolean) {
+  return {
+    Name: KEY, RevisionID: 'r1', Scopes: ['llm'], AllowedModels: ['llama.cpp'],
+    AIGuardConfig: { Enabled: true, Detectors: { pii: true, prompt_injection: true, webhook }, Webhook: { URL: 'http://localhost:8086/inspect', TimeoutMs: 5000, FailClosed: true } },
+  };
+}
+
+/** A stub admin API holding one key object. `putStatus` fails writes; `ignorePut` accepts them without changing anything. */
+function stubAdmin(initial = true, opts: { putStatus?: number; getStatus?: number; ignorePut?: boolean; delayMs?: number } = {}) {
+  let stored = keyObject(initial);
+  const calls: { method: string; path: string; body?: unknown }[] = [];
+  const transport: AdminTransport = async (method, path, body) => {
+    calls.push({ method, path, ...(body ? { body: JSON.parse(body) } : {}) });
+    if (opts.delayMs) await new Promise(r => setTimeout(r, opts.delayMs));
+    if (path !== PATH) return { status: 404, body: '{"message":"no such key"}' };
+    if (method === 'GET') return opts.getStatus ? { status: opts.getStatus, body: '{"message":"console down"}' } : { status: 200, body: JSON.stringify(stored) };
+    if (opts.putStatus) return { status: opts.putStatus, body: '{"message":"write refused"}' };
+    if (!opts.ignorePut) stored = JSON.parse(String(body));
+    return { status: 200, body: '{}' };
+  };
+  return { calls, transport, stored: () => stored, setStored: (webhook: boolean) => { stored = keyObject(webhook); } };
+}
+
+const quiet = () => undefined;
+const realToggle = (admin: ReturnType<typeof stubAdmin>, rearmMs?: number) =>
+  createInjectionToggle({ backend: realBackend(toggleSettings(ENV), admin.transport), keyName: KEY, simulated: false, log: quiet, ...(rearmMs ? { rearmMs } : {}) });
+
+test('settings: all three variables needed; the shared key and non-lab names are refused', () => {
+  assert.equal(toggleSettings(ENV).available, true);
+  assert.deepEqual(toggleSettings({}).needs, ['PRIVILEGE_ADMIN_URL', 'PRIVILEGE_TENANT_ID', 'INJECTION_TOGGLE_KEY']);
+  for (const bad of ['llama.cpp', 'lab-a2a-llm-main-key/../llama.cpp', 'pgc-agent-llm', 'LAB-A2A-KEY']) {
+    const s = toggleSettings({ ...ENV, INJECTION_TOGGLE_KEY: bad });
+    assert.equal(s.available, false, bad);
+    assert.match(String(s.refused), /INJECTION_TOGGLE_KEY/);
+  }
+  assert.equal(toggleSettings({ ...ENV, PRIVILEGE_TENANT_ID: '../x' }).available, false);
+});
+
+test('allow-list: only the configured key and only Detectors.webhook', () => {
+  const s = { keyName: KEY };
+  assert.equal(allowListError(s, {}), null);
+  assert.equal(allowListError(s, { key: KEY, field: TOGGLE_FIELD }), null);
+  assert.match(String(allowListError(s, { key: 'llama.cpp' })), /one key only/);
+  assert.match(String(allowListError(s, { key: 'lab-a2a-llm-unguarded-key' })), /one key only/);
+  assert.match(String(allowListError(s, { field: 'AIGuardConfig.Enabled' })), /Detectors\.webhook only/);
+});
+
+test('Real flip: GET-modify-PUT of the whole object, only the webhook changes, then a re-read is the answer', async () => {
+  const admin = stubAdmin(true);
+  const toggle = realToggle(admin);
+  const result = await toggle.set(false);
+  assert.equal(result.ok, true);
+  assert.equal(result.state.webhook, false);
+  assert.equal(result.state.simulated, false);
+  assert.deepEqual(admin.calls.map(c => `${c.method} ${c.path}`), [`GET ${PATH}`, `PUT ${PATH}`, `GET ${PATH}`]);
+  const expected = keyObject(true); expected.AIGuardConfig.Detectors.webhook = false;
+  assert.deepEqual(admin.calls[1]?.body, expected);
+  assert.ok(result.state.rearmInMs !== null && result.state.rearmInMs > 0);
+  toggle.dispose();
+});
+
+test('Real flip to the state it already has writes nothing', async () => {
+  const admin = stubAdmin(true);
+  const toggle = realToggle(admin);
+  const result = await toggle.set(true);
+  assert.equal(result.ok, true);
+  assert.deepEqual(admin.calls.map(c => c.method), ['GET', 'GET']);
+});
+
+test('read-back is the source of truth: a write that did not take is reported, not claimed', async () => {
+  const admin = stubAdmin(true, { ignorePut: true });
+  const toggle = realToggle(admin);
+  const result = await toggle.set(false);
+  assert.equal(result.ok, false);
+  assert.equal(result.state.webhook, true);
+  assert.match(String(result.error), /still reads webhook=true/);
+  assert.equal(result.state.rearmAt, null);
+});
+
+test('write failure: shown with its status, the key re-read, no retry', async () => {
+  const admin = stubAdmin(true, { putStatus: 403 });
+  const toggle = realToggle(admin);
+  const result = await toggle.set(false);
+  assert.equal(result.ok, false);
+  assert.match(String(result.error), /writing the key returned HTTP 403: write refused/);
+  assert.equal(result.state.lastError?.during, 'toggle');
+  assert.equal(result.state.webhook, true);
+  assert.equal(admin.calls.filter(c => c.method === 'PUT').length, 1);
+});
+
+test('a key without a boolean webhook detector is never written', async () => {
+  const admin = stubAdmin(true);
+  const transport: AdminTransport = async (method, path, body) => (method === 'GET' ? { status: 200, body: JSON.stringify({ Name: KEY, AIGuardConfig: { Enabled: false } }) } : admin.transport(method, path, body));
+  const toggle = createInjectionToggle({ backend: realBackend(toggleSettings(ENV), transport), keyName: KEY, simulated: false, log: quiet });
+  const result = await toggle.set(false);
+  assert.equal(result.ok, false);
+  assert.match(String(result.error), /nothing was written/);
+  assert.equal(admin.calls.length, 0);
+});
+
+test('flips are serialized: concurrent presenters never interleave GET-modify-PUT', async () => {
+  const admin = stubAdmin(true, { delayMs: 5 });
+  const toggle = realToggle(admin);
+  const [a, b] = await Promise.all([toggle.set(false), toggle.set(true)]);
+  assert.equal(a.ok && b.ok, true);
+  assert.deepEqual(admin.calls.map(c => c.method), ['GET', 'PUT', 'GET', 'GET', 'PUT', 'GET']);
+  assert.equal(admin.stored().AIGuardConfig.Detectors.webhook, true);
+  assert.equal(b.state.rearmAt, null);
+});
+
+test('re-arm: off is turned back on after 120 s; a failed re-arm is shown, not hidden', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const admin = stubAdmin(true);
+    const toggle = realToggle(admin);
+    await toggle.set(false);
+    assert.equal(admin.stored().AIGuardConfig.Detectors.webhook, false);
+    mock.timers.tick(REARM_MS - 1);
+    await new Promise(setImmediate);
+    assert.equal(admin.stored().AIGuardConfig.Detectors.webhook, false);
+    mock.timers.tick(1);
+    for (let i = 0; i < 10; i += 1) await new Promise(setImmediate);
+    assert.equal(admin.stored().AIGuardConfig.Detectors.webhook, true);
+    assert.equal(toggle.state().webhook, true);
+    assert.equal(toggle.state().rearmAt, null);
+
+    // The console is down when the re-arm fires.
+    const down = createInjectionToggle({ backend: realBackend(toggleSettings(ENV), stubAdmin(false, { getStatus: 503 }).transport), keyName: KEY, simulated: false, log: quiet });
+    const r = await down.set(true, 're-arm');
+    assert.equal(r.ok, false);
+    assert.equal(r.state.lastError?.during, 're-arm');
+    assert.match(r.state.lastError?.message ?? '', /reading the key returned HTTP 503/);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('start-up re-arm: a key left off is turned on; a key already on is not written', async () => {
+  const off = stubAdmin(false);
+  const r = await realToggle(off).startup();
+  assert.equal(r.ok, true);
+  assert.equal(off.stored().AIGuardConfig.Detectors.webhook, true);
+  assert.deepEqual(off.calls.map(c => c.method), ['GET', 'PUT', 'GET']);
+  const on = stubAdmin(true);
+  await realToggle(on).startup();
+  assert.deepEqual(on.calls.map(c => c.method), ['GET', 'GET']);
+});
+
+test('Mock toggle: an in-memory flag, labelled simulated, same re-arm', async () => {
+  const backend = mockBackend(true);
+  const toggle = createInjectionToggle({ backend, keyName: KEY, simulated: true, log: quiet });
+  const r = await toggle.set(false);
+  assert.equal(r.state.simulated, true);
+  assert.equal(backend.value(), false);
+  assert.ok(r.state.rearmAt);
+  await toggle.set(true);
+  assert.equal(backend.value(), true);
+  assert.equal(toggle.state().rearmAt, null);
+});
+
+test('transport: dials the configured URL, with the TLS server name and Host header from env, and a session id', async () => {
+  const seen: RequestOptions[] = [];
+  const fakeRequest = ((options: RequestOptions, onResponse: (res: NodeJS.EventEmitter & { statusCode: number }) => void) => {
+    seen.push(options);
+    const req = new EventEmitter() as NodeJS.EventEmitter & { write: () => void; end: () => void; destroy: () => void };
+    req.write = () => undefined; req.destroy = () => undefined;
+    req.end = () => { const res = Object.assign(new EventEmitter(), { statusCode: 200 }); onResponse(res); res.emit('data', Buffer.from('{"ok":1}')); res.emit('end'); };
+    return req;
+  }) as unknown as typeof import('node:https').request;
+  const settings: ToggleSettings = { ...toggleSettings({ ...ENV, PRIVILEGE_ADMIN_URL: 'https://docker-host.example:8643', PRIVILEGE_ADMIN_SERVERNAME: 'console.example', PRIVILEGE_ADMIN_HOST_HEADER: 'console.example' }) };
+  const response = await adminTransport(settings, { https: fakeRequest })('GET', PATH);
+  assert.equal(response.status, 200);
+  assert.equal(seen[0]?.hostname, 'docker-host.example');
+  assert.equal(String(seen[0]?.port), '8643');
+  assert.equal(seen[0]?.servername, 'console.example');
+  const headers = seen[0]?.headers as Record<string, string>;
+  assert.equal(headers.Host, 'console.example');
+  assert.match(headers['x-procyon-session-id'] ?? '', /^[0-9a-f-]{36}$/);
+  assert.equal(seen[0]?.path, PATH);
+  // Without the overrides nothing is set: no host is named in code.
+  seen.length = 0;
+  await adminTransport(toggleSettings(ENV), { https: fakeRequest })('GET', PATH);
+  assert.equal(seen[0]?.servername, undefined);
+  assert.equal((seen[0]?.headers as Record<string, string>).Host, undefined);
+});

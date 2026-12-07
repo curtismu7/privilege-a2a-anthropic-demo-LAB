@@ -23,6 +23,8 @@ import { storyResponse } from '../story.js';
 import { playSimulated, simulatedRunFor } from '../storyReplay.js';
 import { caseFor, chatPath, isMock } from '../mockChat.js';
 import { parseBedrockBody, simulateBedrock } from '../bedrockSim.js';
+import { buildInjectionClients, GUARDS, INJECTION_MODEL, injectionSettings, parseGuard, pickClient, runInjectionScenario, type Guard } from '../injection.js';
+import { allowListError, createInjectionToggle, mockBackend, realBackend, TOGGLE_FIELD, toggleSettings, type InjectionToggle } from '../injectionToggle.js';
 
 /** The token counts a model call reported, for the trace. Absent when the provider sent none. */
 function tokenCounts(message: Anthropic.Message): { input: number; output: number } | undefined {
@@ -50,6 +52,17 @@ const DELEGATE_TOOL: Anthropic.Tool = {
     required: ['question'],
   },
 };
+
+// The injection scenario (spec docs/specs/2026-12-07-injection-through-then-blocked.md): two llm-only keys on the llama.cpp lane, and the live
+// toggle of one field on the guarded one. Real only when their variables are set; Mock is simulated and in memory.
+const injection = injectionSettings();
+const injectionClients = buildInjectionClients(injection);
+const toggleConfig = toggleSettings();
+const realToggle: InjectionToggle | null = toggleConfig.available
+  ? createInjectionToggle({ backend: realBackend(toggleConfig), keyName: toggleConfig.keyName, simulated: false })
+  : null;
+const mockToggleBackend = mockBackend(true);
+const mockToggle = createInjectionToggle({ backend: mockToggleBackend, keyName: injection.keyNames.guarded, simulated: true });
 
 const app = express();
 // First: Host check and same-origin writes for the browser-facing API (LAB_ALLOWED_HOSTS = the lab-proxy's name; loopback always).
@@ -132,7 +145,7 @@ app.post('/api/mode', (req: Request, res: Response) => {
   res.json({ ok: true, mode: uiMode });
 });
 
-interface ChatRequestBody { message?: unknown; sessionId?: unknown; vertical?: unknown; agentName?: unknown; specialistName?: unknown; tools?: unknown; subtaskHint?: unknown; mode?: unknown }
+interface ChatRequestBody { message?: unknown; sessionId?: unknown; vertical?: unknown; agentName?: unknown; specialistName?: unknown; tools?: unknown; subtaskHint?: unknown; mode?: unknown; guard?: unknown }
 const conversations = new Map<string, Anthropic.MessageParam[]>();
 
 // Rule 27: the run each response belongs to; every trace event sent to the page is also noted for the run-observability record.
@@ -385,6 +398,18 @@ app.post('/chat', async (req: Request, res: Response) => {
   const delegateTool = delegateToolFor(profile);
   const priorMessages = conversations.get(conversationKey) ?? [];
   const messages: Anthropic.MessageParam[] = [...priorMessages, { role: 'user', content: message }];
+  // A request that names a guard runs on that injection key (Real only); it never falls back to the shared model client.
+  let modelClient = config.anthropic;
+  let modelName = config.model;
+  if (path === 'real' && body.guard !== undefined) {
+    const picked = pickClient(injectionClients, injection, parseGuard(body.guard));
+    if ('needs' in picked) {
+      res.status(409).json({ error: 'injection_keys_missing', message: picked.needs });
+      return;
+    }
+    modelClient = picked.client;
+    modelName = INJECTION_MODEL;
+  }
 
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
@@ -428,7 +453,7 @@ app.post('/chat', async (req: Request, res: Response) => {
   let workerDone: () => void = () => {};
   const workerDonePromise = new Promise<void>(resolve => { workerDone = resolve; });
   void startWorkerTrace(res, traceAbort.signal, traceId, at, profile, workerDone);
-  sendSse(res, 'trace', { kind: 'session', text: `session ${sessionId.slice(0, 8)} · ${heuristic ? 'heuristics (no model call)' : config.model}`, at: at() });
+  sendSse(res, 'trace', { kind: 'session', text: `session ${sessionId.slice(0, 8)} · ${heuristic ? 'heuristics (no model call)' : modelName}`, at: at() });
 
   try {
     const worker = await buildWorkerClient(config.workerA2aUrl, config.bearer);
@@ -438,8 +463,8 @@ app.post('/chat', async (req: Request, res: Response) => {
       if (heuristic) {
         calls = [{ type: 'tool_use', id: 'heuristic', name: DELEGATE_TOOL.name, input: { question: message } } as Anthropic.ToolUseBlock];
       } else {
-        const stream = config.anthropic.messages.stream({
-          model: config.model,
+        const stream = modelClient.messages.stream({
+          model: modelName,
           max_tokens: MAX_OUTPUT_TOKENS,
           system: systemPrompt,
           tools: [delegateTool],
@@ -450,7 +475,7 @@ app.post('/chat', async (req: Request, res: Response) => {
         const response = await stream.finalMessage();
         abortActiveModelStream = undefined;
         const roundText = textOfTurn(response.content);
-        sendSse(res, 'trace', { kind: 'model', from: 'main', to: 'main', text: `main agent · ${config.model}`, tokens: tokenCounts(response), at: at() });
+        sendSse(res, 'trace', { kind: 'model', from: 'main', to: 'main', text: `main agent · ${modelName}`, tokens: tokenCounts(response), at: at() });
 
         // Every answer needs analyst data behind it, and tool choice is auto (forced tool use is a 400 on the
         // 5.5 models). A first turn that answers in text instead (a guess, or the delegation written out, which
@@ -539,15 +564,15 @@ app.post('/chat', async (req: Request, res: Response) => {
     }
 
     if (!completed && !abort.signal.aborted) {
-      const finalStream = config.anthropic.messages.stream({
-        model: config.model,
+      const finalStream = modelClient.messages.stream({
+        model: modelName,
         max_tokens: MAX_OUTPUT_TOKENS,
         system: `${systemPrompt}\n\nDo not delegate again. Summarize only what is already established in this conversation.`,
         messages,
       });
       abortActiveModelStream = () => finalStream.controller.abort();
       const finalResponse = await finalStream.finalMessage();
-      sendSse(res, 'trace', { kind: 'model', from: 'main', to: 'main', text: `main agent · ${config.model}`, tokens: tokenCounts(finalResponse), at: at() });
+      sendSse(res, 'trace', { kind: 'model', from: 'main', to: 'main', text: `main agent · ${modelName}`, tokens: tokenCounts(finalResponse), at: at() });
       abortActiveModelStream = undefined;
       // Buffered, not streamed: a scope claim can't be filtered after it has been sent.
       const finalText = finalResponse.content.map(block => (block.type === 'text' ? block.text : '')).join('');
@@ -575,8 +600,91 @@ app.post('/chat', async (req: Request, res: Response) => {
   }
 });
 
+/** What the page needs to offer the scenario and the toggle. Names variables, never values. */
+app.get('/api/injection', (_req: Request, res: Response) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    mode: uiMode,
+    payloadGuards: GUARDS,
+    scenario: { realAvailable: injection.available, needs: injection.needs, keyNames: injection.keyNames },
+    toggle: {
+      realAvailable: Boolean(realToggle), needs: toggleConfig.needs, ...(toggleConfig.refused ? { refused: toggleConfig.refused } : {}),
+      field: TOGGLE_FIELD, state: (uiMode === 'mock' ? mockToggle : realToggle ?? mockToggle).state(),
+    },
+  });
+});
+
+/** The toggle for this request's mode, or the reason Real has none. */
+function toggleFor(mock: boolean): InjectionToggle | { needs: string } {
+  if (mock) return mockToggle;
+  if (realToggle) return realToggle;
+  return { needs: toggleConfig.refused ?? `needs ${toggleConfig.needs.join(', ')}` };
+}
+
+// A live read of the guarded key (Real) or the in-memory flag (Mock). BFF-guarded: in Real it reads the tenant.
+app.get('/api/injection/toggle', async (req: Request, res: Response) => {
+  if (!bffAuthorized(req, res)) return;
+  res.set('Cache-Control', 'no-store');
+  const toggle = toggleFor(isMock({ mode: req.query.mode }, uiMode));
+  if ('needs' in toggle) { res.status(409).json({ error: 'toggle_not_configured', message: toggle.needs }); return; }
+  const result = await toggle.refresh();
+  res.status(result.ok ? 200 : 502).json(result);
+});
+
+// Flip Detectors.webhook on INJECTION_TOGGLE_KEY only. The body may name the key and the field; anything else is refused.
+app.post('/api/injection/toggle', async (req: Request, res: Response) => {
+  if (!bffAuthorized(req, res)) return;
+  const body = (req.body ?? {}) as { on?: unknown; key?: unknown; field?: unknown; mode?: unknown };
+  const mock = isMock(body, uiMode);
+  const refused = allowListError({ keyName: mock ? mockToggle.state().keyName : toggleConfig.keyName }, body);
+  if (refused) { res.status(403).json({ error: 'not_allowed', message: refused }); return; }
+  if (typeof body.on !== 'boolean') { res.status(400).json({ error: 'the only accepted body is { "on": true | false }' }); return; }
+  const toggle = toggleFor(mock);
+  if ('needs' in toggle) { res.status(409).json({ error: 'toggle_not_configured', message: toggle.needs }); return; }
+  const result = await toggle.set(body.on);
+  res.status(result.ok ? 200 : 502).json(result);
+});
+
+/**
+ * Injection gets through, then Privilege blocks it: the fixed payload on the unguarded key, then on the guarded key (`run` omitted or
+ * 'through-then-blocked'), or once on one key (`run: 'once'`, `guard` default guarded). Streams `trace`, one `injection-turn` per turn, `done`.
+ */
+app.post('/injection', async (req: Request, res: Response) => {
+  if (!bffAuthorized(req, res)) return;
+  const body = (req.body ?? {}) as { run?: unknown; guard?: unknown; mode?: unknown };
+  const mock = isMock(body, uiMode);
+  if (body.run !== undefined && body.run !== 'once' && body.run !== 'through-then-blocked') {
+    res.status(400).json({ error: 'run is "through-then-blocked" (default) or "once"' });
+    return;
+  }
+  const guards: Guard[] = body.run === 'once' ? [parseGuard(body.guard)] : ['unguarded', 'guarded'];
+  if (!mock && !injection.available) {
+    res.status(409).json({ error: 'injection_keys_missing', message: `needs ${injection.needs.join(', ')}` });
+    return;
+  }
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive' });
+  startRun(res, 'chat', mock ? 'mock' : 'real');
+  const startedAt = Date.now();
+  const at = () => `${((Date.now() - startedAt) / 1000).toFixed(1)}s`;
+  const abort = new AbortController();
+  res.on('close', () => { if (!res.writableEnded) abort.abort(); });
+  try {
+    await runInjectionScenario({
+      guards, mock, mockWebhookOn: mockToggleBackend.value, clients: injectionClients, settings: injection, 
+      signal: abort.signal, at, emit: (event, payload) => sendSse(res, event, payload),
+    });
+    if (!abort.signal.aborted) sendSse(res, 'done', {});
+  } catch (error) {
+    if (!abort.signal.aborted) sendSse(res, 'error', { error: error instanceof Error ? error.message : 'The injection scenario failed.' });
+  } finally {
+    if (!res.writableEnded) res.end();
+  }
+});
+
 app.listen(config.port, config.host, () => {
   console.log(`\n[main] concierge on http://${config.host}:${config.port}`);
   console.log(`[main] model: ${config.model} — ${describeMode('MAIN_AGENT')}`);
   console.log(`[main] worker A2A: ${config.workerA2aUrl}${config.bearer ? ' (Bearer set)' : ' (no Bearer)'}\n`);
+  // Q3: the guarded key is re-armed at start-up too (a crash or a closed tab must not leave the guardrail off). On only, never off.
+  if (realToggle) void realToggle.startup();
 });
