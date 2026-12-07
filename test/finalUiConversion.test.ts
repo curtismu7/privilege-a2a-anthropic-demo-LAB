@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+import { renderPage } from '../src/main-agent/ui.js';
+
+const page = renderPage();
+const shared = readFileSync(new URL('../standalone-ui.css', import.meta.url), 'utf8');
+
+test('the served page inlines the exact current shared stylesheet, followed by separate lab CSS', () => {
+  const marker = '<style id="shared-ui">';
+  assert.ok(page.includes(marker), 'the shared block has its own id');
+  const served = page.split(marker)[1]?.split('</style>')[0]?.replace(/^>/, '');
+  assert.equal(served, shared, 'no hand-pasted token or base-rule copy');
+  assert.ok(page.includes('<style id="lab-ui">'), 'lab rules follow the shared bytes in their own block');
+  assert.ok(page.indexOf('id="shared-ui"') < page.indexOf('id="lab-ui"'));
+  assert.equal(page.match(/<style id="shared-ui">/g)?.length, 1);
+});
+
+test('the old inline palette and simulation banner are gone; status has one persistent live region', () => {
+  assert.doesNotMatch(page, /--bg:\s*#fcfcfc|background:#10131b|#8976ef|#9888ff/);
+  assert.doesNotMatch(page, /class="banner"|status-strip \.banner/);
+  assert.match(page, /id="run-verdict" role="status"/);
+});
+
+test('ShellBar owns the whole header and the page retains its h1 and three panel owners', () => {
+  assert.match(page, /^<div id="shell-bar-root"><\/div>/m);
+  assert.doesNotMatch(page, /<header class="shell-bar">|role="tablist"/);
+  assert.match(page, /<h1>[^<]*A2A with remote agents<\/h1>/);
+  for (const tab of ['review', 'aws', 'bedrock']) assert.match(page, new RegExp(`id="panel-${tab}"[^>]*aria-labelledby="nav-${tab}"`));
+});
+
+test('the page uses the shared PingSpinner markup rather than an inlined base64 copy', () => {
+  assert.match(page, /data-testid="ping-spinner"/);
+  assert.match(page, /\/branding\/ping-logo\.png/);
+  assert.doesNotMatch(page, /data:image\/png;base64/);
+});
+
+test('teaching text lives in About rather than the default demo view', () => {
+  assert.match(page, /id="panel-about"/);
+  assert.match(page, /id="about-content"/);
+  assert.doesNotMatch(page.slice(page.indexOf('<main id="panel-review"'), page.indexOf('<section id="panel-aws"')), /Proves:|Shows:/);
+});
+
+test('Reset asks the server to clear this conversation as well as clearing the page', () => {
+  const reset = page.slice(page.indexOf('function resetAll(){'), page.indexOf('function lock(on)'));
+  assert.match(reset, /fetch\('\/chat\/reset'|fetch\('\/conversations\/reset'/);
+  assert.match(reset, /sessionId/);
+});
