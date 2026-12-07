@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { withoutConsoleEnv } from './fixtures/consoleEnv.js';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const tsxCli = join(root, 'node_modules/tsx/dist/cli.mjs');
@@ -32,7 +33,7 @@ const bodyOf = async (req: IncomingMessage): Promise<string> => { let b = ''; fo
 
 async function startMain(extra: NodeJS.ProcessEnv): Promise<string> {
   const port = await reservePort();
-  const env: NodeJS.ProcessEnv = { ...process.env };
+  const env: NodeJS.ProcessEnv = withoutConsoleEnv(process.env);
   for (const k of Object.keys(env)) if (/_KEY$|_KEY_|_TOKEN$|_PROVIDER$|_MODEL$|BASE_URL$|API_KEY$|^AWS_AGENT_|^AWS_MOCK_|^WORKER_|^CHAIN_|^MCP_|^PRIVILEGE_|^INJECTION_|^A2A_BFF/.test(k)) delete env[k];
   const child = spawn(process.execPath, [tsxCli, 'src/main-agent/index.ts'], {
     cwd: root,

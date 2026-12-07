@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 
 import { shelfInfo } from '../src/shelfLink.js';
 import { renderPage } from '../src/main-agent/ui.js';
+import { withoutConsoleEnv } from './fixtures/consoleEnv.js';
 
 const packageDirectory = dirname(dirname(fileURLToPath(import.meta.url)));
 const tsxCli = join(packageDirectory, 'node_modules/tsx/dist/cli.mjs');
@@ -43,7 +44,7 @@ test('the main agent answers GET /api/shelf with SHELF_URL; POST is not 200', as
   const child = spawn(process.execPath, [tsxCli, 'src/main-agent/index.ts'], {
     cwd: packageDirectory,
     env: {
-      ...process.env,
+      ...withoutConsoleEnv(process.env),
       SHELF_URL: 'https://shelf.example:8443/',
       ANTHROPIC_BASE_URL: 'http://127.0.0.1:9',
       MAIN_AGENT_PROVIDER: 'anthropic',

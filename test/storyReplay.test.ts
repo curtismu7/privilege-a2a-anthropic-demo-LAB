@@ -12,6 +12,7 @@ import { caseFor } from '../src/mockChat.js';
 import { playSimulated, simulatedRunFor, type SimulatedRun } from '../src/storyReplay.js';
 // @ts-expect-error plain JavaScript data
 import { P1_Q1, P1_Q2 } from '../web/src/storyScript.js';
+import { withoutConsoleEnv } from './fixtures/consoleEnv.js';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const tsxCli = join(root, 'node_modules/tsx/dist/cli.mjs');
@@ -82,7 +83,7 @@ async function reservePort(): Promise<number> {
 // the same simulated run, and text Mock cannot run gets a question instead of the model path. Story's own flag no longer changes what Mock does.
 test('story replay: over HTTP in Mock, Story\'s questions get the simulated run with or without Story on; a profile request keeps its own path', async () => {
   const port = await reservePort();
-  const env: NodeJS.ProcessEnv = { ...process.env, MAIN_AGENT_HOST: '127.0.0.1', MAIN_AGENT_PORT: String(port) };
+  const env: NodeJS.ProcessEnv = { ...withoutConsoleEnv(process.env), MAIN_AGENT_HOST: '127.0.0.1', MAIN_AGENT_PORT: String(port) };
   for (const k of Object.keys(env)) if (/_KEY$|_TOKEN$|_PROVIDER$|BASE_URL$|API_KEY$/.test(k)) delete env[k];
   const child = spawn(process.execPath, [tsxCli, 'src/main-agent/index.ts'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let output = ''; child.stdout?.on('data', c => { output += String(c); }); child.stderr?.on('data', c => { output += String(c); });

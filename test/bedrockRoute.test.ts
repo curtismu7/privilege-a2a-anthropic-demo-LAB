@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 import { simulateBedrock, parseBedrockBody } from '../src/bedrockSim.js';
 import { BEDROCK_SCENARIOS } from '../src/main-agent/bedrockTab.js';
+import { withoutConsoleEnv } from './fixtures/consoleEnv.js';
 
 // POST /bedrock on the real main agent: the body checks, the SSE stream for every scenario, and the same guards as /aws-agent (Host, same-origin writes,
 // the BFF shared secret). The secret here is a test value, not a credential.
@@ -30,7 +31,7 @@ async function reservePort(): Promise<number> {
 
 before(async () => {
   port = await reservePort();
-  const env: NodeJS.ProcessEnv = { ...process.env };
+  const env: NodeJS.ProcessEnv = withoutConsoleEnv(process.env);
   for (const key of Object.keys(env)) if (/_KEY$|_TOKEN$|_PROVIDER$|BASE_URL$|^AWS_AGENT_/.test(key)) delete env[key];
   child = spawn(process.execPath, [tsxCli, 'src/main-agent/index.ts'], {
     cwd: root,
@@ -106,7 +107,7 @@ test('every scenario streams its trace events in order, then token and done (ans
 
 test('in Real mode a Bedrock run is still recorded as Mock: its rows never read as measured ones and no product log is read for it (review)', async () => {
   const realPort = await reservePort();
-  const env: NodeJS.ProcessEnv = { ...process.env };
+  const env: NodeJS.ProcessEnv = withoutConsoleEnv(process.env);
   for (const key of Object.keys(env)) if (/_KEY$|_TOKEN$|_PROVIDER$|BASE_URL$|^AWS_AGENT_/.test(key)) delete env[key];
   const real = spawn(process.execPath, [tsxCli, 'src/main-agent/index.ts'], {
     cwd: root, stdio: 'ignore',

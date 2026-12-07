@@ -13,6 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { createAwsAgentMockApp } from '../src/aws-agent-mock/app.js';
+import { withoutConsoleEnv } from './fixtures/consoleEnv.js';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const tsxCli = join(root, 'node_modules/tsx/dist/cli.mjs');
@@ -45,7 +46,7 @@ before(async () => {
   await once(standIn, 'listening');
 
   const port = await reservePort();
-  const env: NodeJS.ProcessEnv = { ...process.env };
+  const env: NodeJS.ProcessEnv = withoutConsoleEnv(process.env);
   for (const k of Object.keys(env)) if (/_KEY$|_TOKEN$|_PROVIDER$|_MODEL$|BASE_URL$|API_KEY$|^AWS_AGENT_|^AWS_MOCK_|^WORKER_|^CHAIN_|^MCP_/.test(k)) delete env[k];
   child = spawn(process.execPath, [tsxCli, 'src/main-agent/index.ts'], {
     cwd: root,

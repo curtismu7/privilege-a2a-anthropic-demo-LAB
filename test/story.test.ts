@@ -19,6 +19,7 @@ import { parity } from '../server/src/story/captions.js';
 import { checkPin } from '../scripts/story-checkPin.mjs';
 // @ts-expect-error plain JavaScript data
 import { EXTRA_SAMPLE_KEYS, P1_Q1, P1_Q2, P2_Q1, P2_Q2, P2_SUM, P2_SUM2, STEPS, STORY_ONLY, VIDEO_ONLY, scriptKeys } from '../web/src/storyScript.js';
+import { withoutConsoleEnv } from './fixtures/consoleEnv.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const tsxCli = join(dirname(dirname(fileURLToPath(import.meta.url))), 'node_modules/tsx/dist/cli.mjs');
@@ -181,7 +182,7 @@ test('story: the main agent answers GET /api/story with the wording; the page it
   const port = await reservePort();
   const child = spawn(process.execPath, [tsxCli, 'src/main-agent/index.ts'], {
     cwd: root,
-    env: { ...process.env, ANTHROPIC_BASE_URL: 'http://127.0.0.1:9', MAIN_AGENT_PROVIDER: 'anthropic', MAIN_AGENT_KEY: 'test-main-key', MAIN_AGENT_HOST: '127.0.0.1', MAIN_AGENT_PORT: String(port) },
+    env: { ...withoutConsoleEnv(process.env), ANTHROPIC_BASE_URL: 'http://127.0.0.1:9', MAIN_AGENT_PROVIDER: 'anthropic', MAIN_AGENT_KEY: 'test-main-key', MAIN_AGENT_HOST: '127.0.0.1', MAIN_AGENT_PORT: String(port) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let output = '';

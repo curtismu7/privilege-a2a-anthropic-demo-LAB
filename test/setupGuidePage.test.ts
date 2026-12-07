@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 // @ts-expect-error plain JavaScript build script
 import { buildGuide } from '../scripts/build-setup-guide.mjs';
+import { withoutConsoleEnv } from './fixtures/consoleEnv.js';
 
 // docs/setup-guide/ is the styled page of docs/PRIVILEGE-SETUP.md (npm run build:guide), served by the main agent at /setup/.
 // Spec: docs/specs/2026-11-25-setup-guide-page.md.
@@ -80,7 +81,7 @@ async function freePort(): Promise<number> {
 
 async function withMainAgent<T>(run: (port: number) => Promise<T>): Promise<T> {
   const port = await freePort();
-  const env: NodeJS.ProcessEnv = { ...process.env };
+  const env: NodeJS.ProcessEnv = withoutConsoleEnv(process.env);
   for (const key of Object.keys(env)) if (/_KEY$|_TOKEN$|_PROVIDER$|BASE_URL$|^AWS_AGENT_/.test(key)) delete env[key];
   const child = spawn(process.execPath, [join(root, 'node_modules/tsx/dist/cli.mjs'), 'src/main-agent/index.ts'], {
     cwd: root,
