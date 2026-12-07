@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { MOCK_CASES, caseFor, chatPath } from '../src/mockChat.js';
+import { AIRLINE } from '../src/vendor/cast.js';
 import { simulatedRunFor } from '../src/storyReplay.js';
 import { TRY_ONE } from '../src/main-agent/ui.js';
 // @ts-expect-error plain JavaScript data

@@ -5,6 +5,7 @@ import { BEDROCK_DATA_SCRIPT, BEDROCK_PANEL_HTML, BEDROCK_TAB_CSS, BEDROCK_TAB_S
 import { REEL_CSS, REEL_DATA_SCRIPT, REEL_SCRIPT } from './reelUi.js';
 import { JSON_PANE_CSS } from './jsonPaneCss.js';
 import { jsonPaneSource } from './jsonPaneSource.js';
+import { AIRLINE } from '../vendor/cast.js';
 
 // The 4th example prompt, just for the AWS agent: it runs right here and streams into the same trace (the other three go to the
 // main agent's /chat, this one to /aws-agent); the Custodian to AWS agent tab shows the same path hop by hop, but nothing sends you there. data-aws comes before data-q so it is not one of the three counted by the
@@ -15,7 +16,7 @@ const HELP_BUTTON = `<button type="button" class="p-help" data-help="injection">
 
 // The concierge's greeting (final UI standard §1 criterion 21: a greeting before the first turn; spec docs/specs/2026-12-05-chat-agent-driver.md). It is an agent
 // message, not a turn: no "Prompt n" divider, no trace card, nothing sent. Shown on load and again after Reset.
-export const GREETING_TEXT = "Hello, I'm the access-review concierge for AirGuard Airlines (a fictional airline). Ask me who can see a system, what one person can reach, or whether a leaver still holds access.\nI hand each data question to the analyst agent over A2A, and PingOne Privilege decides each hop, so an answer can come back redacted or refused.";
+export const GREETING_TEXT = `Hello, I'm the access-review concierge for ${AIRLINE.name} (a fictional airline). Ask me who can see a system, what one person can reach, or whether a leaver still holds access.\nI hand each data question to the analyst agent over A2A, and PingOne Privilege decides each hop, so an answer can come back redacted or refused.`;
 
 // Try one: the three A2A questions as chips, the same words the visitor would type (the All prompts cards below carry what each proves).
 export const TRY_ONE = ['Review access on passenger-records-db', 'List all entitlements for Carol Nguyen', 'Is Erin Walsh offboarding, and what access does she still hold?'];

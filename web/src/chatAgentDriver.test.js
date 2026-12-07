@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { JSDOM } from "jsdom";
 import { INJECTION_HELP_TEXT, renderPage } from "../../src/main-agent/ui.ts";
 import { AWS_INTRO } from "../../src/main-agent/awsTab.ts";
+import { AIRLINE } from "../../src/vendor/cast.js";
 
 const page = renderPage();
 const MAIN = page.slice(page.indexOf('<main id="panel-review"'), page.indexOf("</main>") + "</main>".length);
@@ -57,7 +58,7 @@ describe("the concierge greets the visitor", () => {
     expect($("messages").children).toHaveLength(1);
     const text = g.textContent;
     expect(text).toMatch(/access-review concierge/);
-    expect(text).toMatch(/AirGuard Airlines/);
+    expect(text).toContain(AIRLINE.name);
     expect(text).toMatch(/fictional/);
     expect(text).toMatch(/analyst agent/);
     expect(text).toMatch(/A2A/);

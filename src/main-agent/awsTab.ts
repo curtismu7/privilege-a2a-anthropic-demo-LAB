@@ -2,6 +2,7 @@
 // to an agent running in AWS, lit up step by step from the run's trace. Static markup, CSS and a classic script, like wiringDiagram.ts.
 // The panel sets its own surface and ink from the shared tokens, so it reads in both themes although the rest of the page is styled dark.
 // Everything the remote side sends is written with textContent, never as HTML.
+import { AIRLINE } from '../vendor/cast.js';
 
 export interface AwsPrompt {
   /** The question that is sent. */
@@ -18,7 +19,7 @@ export const AWS_INTRO: AwsPrompt = {
 
 export const AWS_PROMPTS: readonly AwsPrompt[] = [
   AWS_INTRO,
-  { q: 'Review cloud access for the AirGuard Airlines booking platform' },
+  { q: `Review cloud access for the ${AIRLINE.name} booking platform` },
   { q: 'Which service accounts hold roles they have not used?' },
   { q: 'Is the flight manifest bucket publicly readable?' },
 ];

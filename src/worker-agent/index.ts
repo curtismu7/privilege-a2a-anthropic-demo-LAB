@@ -11,6 +11,7 @@ import { analystCard } from '../agent-card.js';
 import { describeMode, workerAgentConfig } from '../config.js';
 import { heuristicArgs, parseMetadata, parseMode, parseUserName, pickTool } from '../profile.js';
 import { VERTICALS, resolveVertical } from '../mcp-server/verticals.js';
+import { AIRLINE } from '../vendor/cast.js';
 
 /** The token counts a model call reported, for the trace. Absent when the provider sent none. */
 function tokenCounts(message: Anthropic.Message): { input: number; output: number } | undefined {
@@ -25,7 +26,7 @@ const traceEmitter = new EventEmitter();
 traceEmitter.setMaxListeners(50);
 
 const INSTRUCTION = `
-You are an access-review analyst for AirGuard Airlines, a fictional airline. You answer who holds which entitlements by
+You are an access-review analyst for ${AIRLINE.name}, a fictional airline. You answer who holds which entitlements by
 calling the access-review tools available to you and report the findings
 plainly.
 
