@@ -64,7 +64,7 @@ var D=window.REEL_DATA||{refs:{},claims:{},header:{},challenge:{},kinds:{}};
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined&&text!==null)e.textContent=String(text);return e}
 function clip(s,n){s=String(s||'').replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n-1)+'…':s}
 function minutes(sec){if(sec===undefined||sec===null||isNaN(sec))return '';var a=Math.abs(sec);return a>=120?Math.round(a/60)+' min':Math.round(a)+' s'}
-function refIds(t){var ids=(t.refs&&t.refs.length)?t.refs:(t.kind==='error'&&t.from==='mcp'?['mcp-call']:null)||D.kinds[t.kind]||[];return ids.filter(function(id){return D.refs[id]})}
+function refIds(t){var ids=Array.isArray(t.refs)?t.refs:(t.kind==='error'&&t.from==='mcp'?['mcp-call']:null)||D.kinds[t.kind]||[];return ids.filter(function(id){return D.refs[id]})}
 var TITLES={token:'Get a token',card:'Read the Agent Card',delegate:'Send the message',result:'Answer',metadata:'Read the sign-in metadata','mcp-call':'Call the tool','mcp-result':'Tool result'};
 var WHAT={token:'token endpoint',card:'Agent Card',delegate:'A2A message',metadata:'sign-in metadata','mcp-call':'MCP tool call','mcp-result':'MCP tool reply',result:'reply',error:'A2A message'};
 function code(t){return t.wire&&t.wire.status}

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import express, { type Request, type Response } from 'express';
 import { test } from 'node:test';
+import { withoutConsoleEnv } from './fixtures/consoleEnv.js';
 
 interface AnthropicRequest {
   model: string;
@@ -182,7 +183,7 @@ interface RunningProcess {
 function startProcess(name: string, source: string, env: NodeJS.ProcessEnv): RunningProcess {
   const child = spawn(process.execPath, [tsxCli, source], {
     cwd: packageDirectory,
-    env: { ...process.env, ...env },
+    env: { ...withoutConsoleEnv(process.env), ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const running: RunningProcess = { name, process: child, output: '' };

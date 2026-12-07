@@ -32,11 +32,24 @@ const toolName = (e: TraceLike): string => str(e.text, 80).replace(/^analyst\s*(
 const failedStatus = (status: number | null): boolean => status !== null && status >= 400;
 const who = (v: unknown): string => str(v, 40).toLowerCase().replace(/[^a-z0-9_-]/g, '-') || 'unknown';
 
+/** The rows an event says for itself in `obs` (one row or a list); anything that is not a known layer and outcome with a message is dropped. */
+function ownRows(obs: unknown, at: number): RunNote[] {
+  const list: unknown[] = Array.isArray(obs) ? obs : [obs];
+  return list.flatMap(item => {
+    const o = (item && typeof item === 'object' ? item : {}) as { layer?: unknown; outcome?: unknown; message?: unknown };
+    const layer = LAYERS.find(l => l === o.layer); const outcome = OUTCOMES.find(x => x === o.outcome);
+    return layer && outcome && str(o.message) ? [{ at, layer, outcome, message: str(o.message) }] : [];
+  });
+}
+
 /**
  * The rows one trace event stands for. Nothing is inferred beyond what the event says: a call without a verdict is `info`,
  * and only an answer the lab actually received (a reply, an HTTP status, a blocked tool reply) is allowed, refused or blocked.
  */
 export function notesFor(e: TraceLike, at: number): RunNote[] {
+  // An event that says its own rows (the Bedrock tab's simulated run, src/bedrockSim.ts; the injection scenario's model calls,
+  // src/injection.ts) is taken at its word, so a model-call block is not read as a plain failed hop.
+  if (e.obs !== undefined && e.obs !== null) return ownRows(e.obs, at);
   const from = str(e.from, 40) || 'the lab';
   const to = str(e.to, 40) || 'the next hop';
   const status = statusOf(e);
@@ -61,12 +74,8 @@ export function notesFor(e: TraceLike, at: number): RunNote[] {
       if (isBlockedReply(e)) return [note('privilege', 'blocked', `A tool reply was stopped on its way back: the gateway's content check said it was blocked`), note('gateway', 'blocked', `The gateway did not pass the tool reply from ${from} to ${to}`)];
       if (status === 401 || status === 403) return [note('gateway', 'refused', `The gateway refused the call to ${to}, HTTP ${status}`)];
       return [note('gateway', 'info', `${str(e.text, 120) || 'A hop failed'}${status ? `, HTTP ${status}` : ''}`)];
-    case 'bedrock': {
-      // The Bedrock tab's simulated run (src/bedrockSim.ts) says its own row; anything that is not a known layer and outcome is dropped.
-      const o = (e.obs && typeof e.obs === 'object' ? e.obs : {}) as { layer?: unknown; outcome?: unknown; message?: unknown };
-      const layer = LAYERS.find(l => l === o.layer); const outcome = OUTCOMES.find(x => x === o.outcome);
-      return layer && outcome && str(o.message) ? [note(layer, outcome, str(o.message))] : [];
-    }
+    case 'bedrock': // its rows come in `obs` (above); without them it says nothing
+      return [];
     default:
       return [];
   }

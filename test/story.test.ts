@@ -11,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { createHash } from 'node:crypto';
+import { INJECTION_HTML } from '../src/main-agent/injectionUi.js';
 import { CAPTIONS_PATH, captionsSha256, loadCaptions, resetCaptionsCache, storyResponse } from '../src/story.js';
 // @ts-expect-error vendored plain JavaScript
 import { parity } from '../server/src/story/captions.js';
@@ -18,10 +19,11 @@ import { parity } from '../server/src/story/captions.js';
 import { checkPin } from '../scripts/story-checkPin.mjs';
 // @ts-expect-error plain JavaScript data
 import { EXTRA_SAMPLE_KEYS, P1_Q1, P1_Q2, P2_Q1, P2_Q2, P2_SUM, P2_SUM2, STEPS, STORY_ONLY, VIDEO_ONLY, scriptKeys } from '../web/src/storyScript.js';
+import { withoutConsoleEnv } from './fixtures/consoleEnv.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const tsxCli = join(dirname(dirname(fileURLToPath(import.meta.url))), 'node_modules/tsx/dist/cli.mjs');
-interface Step { key: string; type: 'bubble' | 'slide'; modes?: string[]; sampleKey?: string; prompt?: unknown; trigger: string; fixedSecs?: number; when?: string }
+interface Step { key: string; type: 'bubble' | 'slide'; modes?: string[]; sampleKey?: string; prompt?: unknown; trigger: string; fixedSecs?: number; when?: string; target?: unknown }
 const steps = STEPS as Step[];
 
 test('story: the vendored Story files match their pin (an edited copy fails CI)', () => {
@@ -45,7 +47,7 @@ test('story: the script has the same number of numbered bubbles as the recorded 
   const bubbles = (mode: string) => steps.filter(s => s.type === 'bubble' && !STORY_ONLY.includes(s.key) && (!s.modes || s.modes.includes(mode))).length;
   assert.equal(bubbles('real'), 27);   // the video's own scenes; Story adds its live observability bubble on top (STORY_ONLY)
   assert.equal(bubbles('mock'), 25);
-  assert.deepEqual(STORY_ONLY, ['observability_panel', ...steps.filter(s => s.key.startsWith('b_')).map(s => s.key)], 'Story only: the live observability bubble and every Part 3 Bedrock bubble');
+  assert.deepEqual(STORY_ONLY, ['observability_panel', ...steps.filter(s => s.type === 'bubble' && (s.key.startsWith('b_') || s.key.startsWith('inj_'))).map(s => s.key)], 'Story only: the live observability bubble, the injection beats and every Part 3 Bedrock bubble');
   const video = readFileSync(`${root}video/take.py`, 'utf8');
   assert.match(video, /TOTAL = 25 if SAMPLE else 27/);
 });
@@ -95,6 +97,30 @@ test('story: Part 3 (the Bedrock tab) is Story only, simulated, after the video\
   const presses = part3.filter(s => (s.prompt as { press?: string } | undefined)?.press);
   assert.deepEqual(presses.map(s => (s.prompt as { press: string }).press), ['#bedrock-sc-own', '#bedrock-sc-cross', '#bedrock-sc-wrong-ext', '#bedrock-sc-denied', '#bedrock-sc-fail-closed', '#bedrock-sc-fail-open']);
   for (const p of presses) assert.equal(steps[keys.indexOf(p.key) + 1]?.trigger, 'run-done', `${p.key} is followed by a step that waits for its run`);
+});
+
+test('story: the injection beats are Story only, one block after Part 1, offered only when the page offers them, and every press is followed by a wait for its run', () => {
+  const keys = steps.map(s => s.key);
+  const inj = steps.filter(s => s.key.startsWith('inj_'));
+  assert.deepEqual(inj.map(s => s.key), ['inj_a', 'inj_a_through', 'inj_a_blocked', 'inj_b_off', 'inj_b_run', 'inj_b_leaked', 'inj_b_on', 'inj_b_rearmed']);
+  assert.deepEqual(inj.map(s => keys.indexOf(s.key)), inj.map((_, i) => keys.indexOf('p1_blocked') + 1 + i), 'one block, right after p1_blocked');
+  for (const s of inj) {
+    assert.ok(STORY_ONLY.includes(s.key), `${s.key} is Story only`);
+    assert.equal(s.when, s.key.startsWith('inj_a') ? 'injRun' : 'injToggle', `${s.key} is shown only when the page offers it`);
+  }
+  const presses = inj.filter(s => (s.prompt as { press?: string } | undefined)?.press);
+  assert.deepEqual(presses.map(s => (s.prompt as { press: string }).press), ['#inj-run', '#inj-toggle-btn', '#inj-once', '#inj-toggle-btn']);
+  for (const p of presses) assert.equal(steps[keys.indexOf(p.key) + 1]?.trigger, 'run-done', `${p.key} is followed by a step that waits for its run`);
+  // The toggle beats wait on the whole guardrail's read-back (data-guardrail on the page), never the old webhook-detector attribute.
+  const toggleTargets = inj.map(s => s.target).filter((t): t is string => typeof t === 'string' && t.startsWith('#inj['));
+  assert.deepEqual(toggleTargets, ['#inj[data-guardrail=on] #inj-toggle-btn', '#inj[data-guardrail=off] #inj-once', '#inj[data-guardrail=off] #inj-toggle-btn', '#inj[data-guardrail=on] #inj-state']);
+  assert.ok(INJECTION_HTML.includes('data-guardrail="unknown"') && !INJECTION_HTML.includes('data-webhook'), 'the page sets the attribute the beats wait on');
+  const video = readFileSync(`${root}video/take.py`, 'utf8');
+  assert.ok(!/"inj_[a-z_]+"/.test(video), 'the recorded video has no injection beat');
+  const captions = loadCaptions() as unknown as { steps: Record<string, { title: string; text: string }> };
+  // The guarded leak's label is the toggle state (review finding 2), and both wordings say so.
+  for (const k of ['inj_b_leaked', 'sample_inj_b_leaked']) assert.match(captions.steps[k]?.text ?? '', /switched off with the toggle/, k);
+  for (const k of ['sample_inj_a_through', 'sample_inj_a_blocked', 'sample_inj_b_off', 'sample_inj_b_leaked']) assert.match(`${captions.steps[k]?.title} ${captions.steps[k]?.text}`, /simulated/i, `${k} says it is simulated`);
 });
 
 test('story (rule 29): the first page the viewer sees, in Real and in Mock, has a header naming the demo', () => {
@@ -158,7 +184,7 @@ test('story: the main agent answers GET /api/story with the wording; the page it
   const port = await reservePort();
   const child = spawn(process.execPath, [tsxCli, 'src/main-agent/index.ts'], {
     cwd: root,
-    env: { ...process.env, ANTHROPIC_BASE_URL: 'http://127.0.0.1:9', MAIN_AGENT_PROVIDER: 'anthropic', MAIN_AGENT_KEY: 'test-main-key', MAIN_AGENT_HOST: '127.0.0.1', MAIN_AGENT_PORT: String(port) },
+    env: { ...withoutConsoleEnv(process.env), ANTHROPIC_BASE_URL: 'http://127.0.0.1:9', MAIN_AGENT_PROVIDER: 'anthropic', MAIN_AGENT_KEY: 'test-main-key', MAIN_AGENT_HOST: '127.0.0.1', MAIN_AGENT_PORT: String(port) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let output = '';

@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
 import { renderPage } from '../src/main-agent/ui.js';
+import { withoutConsoleEnv } from './fixtures/consoleEnv.js';
 
 const packageDirectory = fileURLToPath(new URL('..', import.meta.url));
 const page = renderPage();
@@ -57,7 +58,7 @@ async function freePort(): Promise<number> {
 
 async function withMainAgent<T>(realConfigured: boolean, run: (base: string) => Promise<T>): Promise<T> {
   const port = await freePort();
-  const env: NodeJS.ProcessEnv = { ...process.env };
+  const env: NodeJS.ProcessEnv = withoutConsoleEnv(process.env);
   for (const key of Object.keys(env)) if (/_KEY$|_TOKEN$|_PROVIDER$|BASE_URL$|^AWS_AGENT_/.test(key)) delete env[key];
   if (realConfigured) { env.MAIN_AGENT_PROVIDER = 'anthropic'; env.ANTHROPIC_API_KEY = 'test-not-a-real-key'; }
   const child = spawn(process.execPath, [join(packageDirectory, 'node_modules/tsx/dist/cli.mjs'), 'src/main-agent/index.ts'], {

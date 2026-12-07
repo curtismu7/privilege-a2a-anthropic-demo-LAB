@@ -39,7 +39,9 @@ export function llamacppClient(options: { apiKey: string; baseUrl?: string; fetc
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const didNotAnswer = () => new Error(`The model did not answer within ${timeoutMs / 1000} s, after two tries. It may still be loading; try again.`);
 
-  const create = async (params: Params, signal?: AbortSignal): Promise<Anthropic.Message> => {
+  // The signal comes bare (this file's stream) or in the SDK's options shape ({ signal }), so a caller typed against the SDK can cancel too.
+  const create = async (params: Params, cancel?: AbortSignal | { signal?: AbortSignal | null }): Promise<Anthropic.Message> => {
+    const signal = cancel instanceof AbortSignal ? cancel : cancel?.signal ?? undefined;
     const timedOut = (error: unknown) => !signal?.aborted && (error as Error)?.name === 'TimeoutError';
     const send = () => {
       const deadline = AbortSignal.timeout(timeoutMs);
