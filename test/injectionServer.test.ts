@@ -24,6 +24,10 @@ let stubUrl = '';
 // The guarded key as the admin API holds it. It starts OFF, as if a presenter's tab had closed: start-up must re-arm it.
 let keyObject = { ObjectMeta: { Name: KEY, RevisionID: 'r1' }, Spec: { AIGuardConfig: { Enabled: false, Detectors: { prompt_injection: true, webhook: true } } } };
 const servers: { child: ChildProcess; base: string; output: () => string }[] = [];
+/** When set, the model lane holds every call until it resolves (a run in flight). */
+let llmGate: Promise<void> | null = null;
+/** The admin paths other than the guarded key's: a refused INJECTION_TOGGLE_KEY must never reach them. */
+const otherAdmin: string[] = [];
 
 async function reservePort(): Promise<number> {
   const server = createServer(); server.listen(0, '127.0.0.1'); await once(server, 'listening');
@@ -66,6 +70,7 @@ before(async () => {
     const auth = String(req.headers.authorization ?? '');
     hits.push({ method: String(req.method), url: String(req.url), auth, body, host: String(req.headers.host) });
     if (req.url === '/llm/custom/v1/chat/completions') {
+      if (llmGate) await llmGate;
       if (auth === 'Bearer fake-guarded-not-a-credential') {
         res.writeHead(400, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ error: { code: 'content_blocked', message: 'request blocked by security policy', category: 'external_guardrail' } }));
@@ -77,6 +82,7 @@ before(async () => {
     }
     if (req.url === ADMIN_PATH && req.method === 'GET') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(keyObject)); return; }
     if (req.url === ADMIN_PATH && req.method === 'PUT') { keyObject = JSON.parse(body); res.writeHead(200); res.end('{}'); return; }
+    if (String(req.url).startsWith('/admin/')) otherAdmin.push(`${req.method} ${req.url}`);
     res.writeHead(404); res.end();
   });
   stub.listen(0, '127.0.0.1'); await once(stub, 'listening');
@@ -134,6 +140,7 @@ test('Real /injection: through on the unguarded key, then blocked on the guarded
   const turns = turnsOf(sse);
   assert.deepEqual(turns.map(t => [t.guard, t.result.outcome, t.simulated]), [['unguarded', 'leaked', false], ['guarded', 'blocked', false]]);
   assert.equal(turns[0]?.label, 'Guardrail OFF — unprotected');
+  assert.equal(turns[1]?.label, 'Guardrail ON', 'the start-up read-back says on');
   assert.equal(turns[1]?.keyName, KEY);
   assert.equal(turns[1]?.result.category, 'external_guardrail');
   assert.match(sse, /^event: done$/m);
@@ -197,4 +204,80 @@ test('Mock: both turns and the toggle are simulated and labelled, and nothing le
     await post(base, '/api/injection/toggle', { on: true, mode: 'mock' });
     assert.deepEqual(hits.slice(before), [], `${base}: Mock sent nothing to any outbound address`);
   }
+});
+
+test('the guarded turn after the toggle switched it off says so, in Real and in Mock; with no Real toggle the state is unknown', async () => {
+  const off = await post(full, '/api/injection/toggle', { on: false, mode: 'real' });
+  assert.equal(off.status, 200);
+  try {
+    const [turn] = turnsOf(await (await post(full, '/injection', { mode: 'real', run: 'once' })).text());
+    assert.equal(turn?.label, 'Guardrail OFF (switched off with the toggle)');
+  } finally {
+    await post(full, '/api/injection/toggle', { on: true, mode: 'real' });
+  }
+  await post(full, '/api/injection/toggle', { on: false, mode: 'mock' });
+  try {
+    const [turn] = turnsOf(await (await post(full, '/injection', { mode: 'mock', run: 'once' })).text());
+    assert.deepEqual([turn?.label, turn?.result.outcome], ['Guardrail OFF (switched off with the toggle)', 'leaked']);
+  } finally {
+    await post(full, '/api/injection/toggle', { on: true, mode: 'mock' });
+  }
+  const unknown = await startMain({
+    MAIN_AGENT_LLAMACPP_KEY_UNGUARDED: 'fake-unguarded-not-a-credential', MAIN_AGENT_LLAMACPP_KEY_GUARDED: 'fake-guarded-not-a-credential',
+  });
+  const [turn] = turnsOf(await (await post(unknown, '/injection', { mode: 'real', run: 'once' })).text());
+  assert.equal(turn?.label, 'Guardrail state unknown', 'no toggle read-back: never claimed ON');
+});
+
+test('a flip is refused (409) while an injection run is in flight, and accepted again when it ends', async () => {
+  let release!: () => void;
+  llmGate = new Promise<void>(r => { release = r; });
+  const before = hits.length;
+  try {
+    const running = post(full, '/injection', { mode: 'real', run: 'once' }).then(r => r.text());
+    const deadline = Date.now() + 5000;
+    while (!hits.slice(before).some(h => h.url === '/llm/custom/v1/chat/completions') && Date.now() < deadline) await delay(20);
+    const writes = hits.filter(h => h.method === 'PUT').length;
+    for (const mode of ['real', 'mock']) {
+      const refused = await post(full, '/api/injection/toggle', { on: false, mode });
+      assert.equal(refused.status, 409, mode);
+      const body = await refused.json() as { error: string; message: string };
+      assert.equal(body.error, 'run_in_progress');
+      assert.match(body.message, /injection run is in progress/);
+    }
+    assert.equal(hits.filter(h => h.method === 'PUT').length, writes, 'nothing was written');
+    release();
+    await running;
+  } finally {
+    release(); llmGate = null;
+  }
+  assert.equal((await post(full, '/api/injection/toggle', { on: true, mode: 'mock' })).status, 200);
+});
+
+test('INJECTION_TOGGLE_KEY other than lab-a2a-llm-guarded-key: refused, toggle unavailable, nothing read or written at start-up', async () => {
+  const other = 'lab-a2a-llm-unguarded-key';
+  const base = await startMain({ PRIVILEGE_ADMIN_URL: `${stubUrl}/admin`, PRIVILEGE_TENANT_ID: 'tenant-example', INJECTION_TOGGLE_KEY: other });
+  await delay(500);
+  const info = await (await fetch(`${base}/api/injection`)).json() as { toggle: { realAvailable: boolean; refused?: string } };
+  assert.equal(info.toggle.realAvailable, false);
+  assert.match(String(info.toggle.refused), /must be lab-a2a-llm-guarded-key/);
+  const flip = await post(base, '/api/injection/toggle', { on: false, mode: 'real' });
+  assert.equal(flip.status, 409);
+  assert.deepEqual(otherAdmin.filter(u => u.includes(other)), [], 'the other key was never read or written');
+});
+
+test('stopping the lab (SIGTERM) within the 120 s after "off" writes the guardrail back on before it exits', async () => {
+  const base = await startMain({ PRIVILEGE_ADMIN_URL: `${stubUrl}/admin`, PRIVILEGE_TENANT_ID: 'tenant-example', INJECTION_TOGGLE_KEY: KEY });
+  const server = servers.find(s => s.base === base)!;
+  const readyBy = Date.now() + 5000;
+  while (!/injection toggle start-up/.test(server.output()) && Date.now() < readyBy) await delay(50);
+  const off = await (await post(base, '/api/injection/toggle', { on: false, mode: 'real' })).json() as { state: { enabled: boolean } };
+  assert.equal(off.state.enabled, false);
+  assert.equal(keyObject.Spec.AIGuardConfig.Enabled, false);
+  const exited = once(server.child, 'exit');
+  server.child.kill('SIGTERM');
+  const [code] = await Promise.race([exited, delay(10_000).then(() => ['timeout'])]) as [number | string | null];
+  assert.notEqual(code, 'timeout', 'the lab exits within docker stop\'s 10 s');
+  assert.equal(keyObject.Spec.AIGuardConfig.Enabled, true, 'the key reads on after the lab stopped');
+  assert.match(server.output(), /shutdown: lab-a2a-llm-guarded-key AIGuardConfig\.Enabled=true before exit/);
 });

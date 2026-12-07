@@ -13,10 +13,10 @@ export const TOGGLE_FIELD = 'AIGuardConfig.Enabled';
 export const REARM_MS = 120_000;
 /** The console can take 10-25 s to answer a key read or write (measured live 2026-12-07: a 10 s limit cut off a write that landed). */
 export const ADMIN_TIMEOUT_MS = 45_000;
-/** Keys this server will never write, whatever .env says: the shared llama.cpp key is used by AI-DEMO2 core and other labs. */
-const NEVER_TOGGLE = new Set(['llama.cpp']);
-/** The naming convention's shape for a lab key (AI-DEMO2 privilege/NAMING-CONVENTION.md). */
-const LAB_KEY_NAME = /^lab-[a-z0-9]+(?:-[a-z0-9]+)*-key$/;
+/** The one key this server may write (owner decision Q2: "that key only"). Any other INJECTION_TOGGLE_KEY is refused, the shared llama.cpp key included. */
+export const TOGGLE_KEY = 'lab-a2a-llm-guarded-key';
+/** How long the shutdown re-arm may take: docker stop allows 10 s before it kills the process. */
+export const SHUTDOWN_REARM_MS = 8_000;
 
 type Env = Record<string, string | undefined>;
 const read = (env: Env, name: string): string => env[name]?.trim() || '';
@@ -24,7 +24,7 @@ const read = (env: Env, name: string): string => env[name]?.trim() || '';
 export interface ToggleSettings {
   available: boolean;
   needs: string[];
-  /** Why a configured key name is refused (not a lab key, or a shared one). */
+  /** Why a configured key name is refused (anything but TOGGLE_KEY). */
   refused?: string;
   adminUrl: string;
   tenantId: string;
@@ -40,7 +40,7 @@ export function toggleSettings(env: Env = process.env): ToggleSettings {
   const keyName = read(env, 'INJECTION_TOGGLE_KEY');
   const needs = [['PRIVILEGE_ADMIN_URL', adminUrl], ['PRIVILEGE_TENANT_ID', tenantId], ['INJECTION_TOGGLE_KEY', keyName]].filter(([, v]) => !v).map(([k]) => k as string);
   let refused: string | undefined;
-  if (keyName && (NEVER_TOGGLE.has(keyName) || !LAB_KEY_NAME.test(keyName))) refused = `INJECTION_TOGGLE_KEY must name the lab's own guarded key (lab-…-key), not ${JSON.stringify(keyName.slice(0, 64))}`;
+  if (keyName && keyName !== TOGGLE_KEY) refused = `INJECTION_TOGGLE_KEY must be ${TOGGLE_KEY}, the only key this lab may switch, not ${JSON.stringify(keyName.slice(0, 64))}`;
   else if (adminUrl && !/^https?:\/\//.test(adminUrl)) refused = 'PRIVILEGE_ADMIN_URL must be an http(s) URL';
   else if (tenantId && !/^[A-Za-z0-9-]{1,64}$/.test(tenantId)) refused = 'PRIVILEGE_TENANT_ID has unexpected characters';
   return {
@@ -227,6 +227,8 @@ export function createInjectionToggle(o: { backend: Backend; keyName: string; si
       try {
         enabled = await o.backend.readEnabled(); readAt = now();
         followReadBack();
+        // A good read answers an earlier failed read; a failed write or re-arm stays shown until a write succeeds.
+        if (lastError?.during === 'read') lastError = null;
         return { ok: true, state: state() };
       } catch (error) {
         const message = fail('read', error);
@@ -235,9 +237,10 @@ export function createInjectionToggle(o: { backend: Backend; keyName: string; si
     }),
     set: (on, during = 'toggle') => serialize(async () => {
       try {
-        await o.backend.writeEnabled(on);
+        const wrote = await o.backend.writeEnabled(on);
         enabled = await o.backend.readEnabled(); readAt = now();
-        if (enabled === false && !on) armRearm(); else followReadBack();
+        // An off on a key that already read off keeps the pending re-arm: repeated offs never push it past 120 s from the first.
+        if (enabled === false && !on && (wrote || rearmAt === null)) armRearm(); else followReadBack();
         if (enabled !== on) {
           const message = fail(during, new Error(`the key still reads Enabled=${enabled} after the write`));
           return { ok: false, state: state(), error: message };
@@ -261,4 +264,30 @@ export function createInjectionToggle(o: { backend: Backend; keyName: string; si
     dispose: clearRearm,
   };
   return api;
+}
+
+/**
+ * On SIGTERM/SIGINT (owner Q3: a stopped lab must not leave the guardrail off): when the last read-back is off or unknown, or a re-arm is
+ * pending, write it on once, bounded by `deadlineMs`, log the outcome, then call `exit`. A key that reads on with nothing pending is not touched.
+ */
+export async function rearmOnShutdown(
+  toggle: InjectionToggle | null,
+  exit: () => void,
+  o: { deadlineMs?: number; log?: (line: string) => void } = {},
+): Promise<'nothing to do' | 'on' | 'failed' | 'deadline'> {
+  const log = o.log ?? (line => console.log(line));
+  const s = toggle?.state();
+  if (!toggle || !s || (s.enabled === true && s.rearmAt === null)) { exit(); return 'nothing to do'; }
+  const deadlineMs = o.deadlineMs ?? SHUTDOWN_REARM_MS;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<'deadline'>(resolve => { timer = setTimeout(() => resolve('deadline'), deadlineMs); });
+  const write = toggle.set(true, 're-arm').then(r => (r.ok ? 'on' as const : 'failed' as const), () => 'failed' as const);
+  const outcome = await Promise.race([write, deadline]);
+  clearTimeout(timer);
+  toggle.dispose();
+  log(outcome === 'on' ? `[main] shutdown: ${s.keyName} ${TOGGLE_FIELD}=true before exit`
+    : outcome === 'deadline' ? `[main] shutdown: the re-arm of ${s.keyName} did not finish within ${deadlineMs / 1000} s; it may still read off (the next start re-arms it)`
+    : `[main] shutdown: the re-arm of ${s.keyName} failed; it may still read off (the next start re-arms it)`);
+  exit();
+  return outcome;
 }

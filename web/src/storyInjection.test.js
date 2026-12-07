@@ -42,7 +42,7 @@ function load(mode, realInfo) {
     if (url.startsWith("/api/injection/toggle")) return json(200, init.method === "POST" ? await toggle.set(body.on) : await toggle.refresh());
     if (url === "/injection") {
       const events = [];
-      await runInjectionScenario({ guards: body.run === "once" ? ["guarded"] : ["unguarded", "guarded"], mock: true, mockGuardrailOn: backend.value, clients: {}, settings: injectionSettings({}), at: () => "0.0s", emit: (e, p) => events.push([e, p]) });
+      await runInjectionScenario({ guards: body.run === "once" ? ["guarded"] : ["unguarded", "guarded"], mock: true, guardrailOn: backend.value, clients: {}, settings: injectionSettings({}), at: () => "0.0s", emit: (e, p) => events.push([e, p]) });
       return { ok: true, status: 200, body: sse([...events, ["done", {}]]) };
     }
     throw new Error(`unexpected fetch ${url}`);
@@ -81,6 +81,7 @@ describe("Story: the two injection beats", () => {
     expect(at.inj_b_off.el.id).toBe("inj-toggle-btn");
     expect(at.inj_b_run.el.id).toBe("inj-once");
     expect(at.inj_b_leaked.el.dataset).toMatchObject({ guard: "guarded", outcome: "leaked" });
+    expect(at.inj_b_leaked.el.querySelector(".inj-label").textContent).toBe("Guardrail OFF (switched off with the toggle)");
     expect(at.inj_b_on.el.id).toBe("inj-toggle-btn");
     expect(at.inj_b_rearmed.el.id).toBe("inj-state");
     expect(at.inj_b_rearmed.el.dataset.state).toBe("on");

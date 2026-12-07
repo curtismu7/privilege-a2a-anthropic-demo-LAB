@@ -6,7 +6,7 @@ import type { RequestOptions } from 'node:https';
 import { mock, test } from 'node:test';
 
 import { ADMIN_TIMEOUT_MS,
-  adminTransport, allowListError, createInjectionToggle, mockBackend, REARM_MS, realBackend, TOGGLE_FIELD, toggleSettings,
+  adminTransport, allowListError, createInjectionToggle, mockBackend, REARM_MS, realBackend, rearmOnShutdown, TOGGLE_FIELD, TOGGLE_KEY, toggleSettings,
   type AdminTransport, type ToggleSettings,
 } from '../src/injectionToggle.js';
 
@@ -44,13 +44,15 @@ const quiet = () => undefined;
 const realToggle = (admin: ReturnType<typeof stubAdmin>, rearmMs?: number) =>
   createInjectionToggle({ backend: realBackend(toggleSettings(ENV), admin.transport), keyName: KEY, simulated: false, log: quiet, ...(rearmMs ? { rearmMs } : {}) });
 
-test('settings: all three variables needed; the shared key and non-lab names are refused', () => {
+test('settings: all three variables needed; any key but lab-a2a-llm-guarded-key is refused (owner Q2: that key only)', () => {
+  assert.equal(TOGGLE_KEY, 'lab-a2a-llm-guarded-key');
   assert.equal(toggleSettings(ENV).available, true);
   assert.deepEqual(toggleSettings({}).needs, ['PRIVILEGE_ADMIN_URL', 'PRIVILEGE_TENANT_ID', 'INJECTION_TOGGLE_KEY']);
-  for (const bad of ['llama.cpp', 'lab-a2a-llm-main-key/../llama.cpp', 'pgc-agent-llm', 'LAB-A2A-KEY']) {
+  // Other well-formed lab keys too, the unguarded twin first among them.
+  for (const bad of ['lab-a2a-llm-unguarded-key', 'lab-banking-full-key', 'lab-a2a-llm-guarded-key-2', 'llama.cpp', 'lab-a2a-llm-main-key/../llama.cpp', 'pgc-agent-llm', 'LAB-A2A-LLM-GUARDED-KEY']) {
     const s = toggleSettings({ ...ENV, INJECTION_TOGGLE_KEY: bad });
     assert.equal(s.available, false, bad);
-    assert.match(String(s.refused), /INJECTION_TOGGLE_KEY/);
+    assert.match(String(s.refused), /INJECTION_TOGGLE_KEY must be lab-a2a-llm-guarded-key/);
   }
   assert.equal(toggleSettings({ ...ENV, PRIVILEGE_TENANT_ID: '../x' }).available, false);
 });
@@ -239,6 +241,82 @@ test('an off write that lands but never answers, with the read-back down too, st
   } finally {
     mock.timers.reset();
   }
+});
+
+test('repeated offs do not extend the re-arm: an off on a key that already reads off keeps the first deadline', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const admin = stubAdmin(true);
+    const toggle = realToggle(admin);
+    await toggle.set(false);
+    const first = toggle.state().rearmAt;
+    mock.timers.tick(100_000);
+    const again = await toggle.set(false);
+    assert.equal(again.ok, true);
+    assert.equal(again.state.rearmAt, first, 'the deadline is not pushed back');
+    assert.equal(again.state.rearmInMs, REARM_MS - 100_000);
+    mock.timers.tick(REARM_MS - 100_000);
+    for (let i = 0; i < 10; i += 1) await new Promise(setImmediate);
+    assert.equal(admin.stored().Spec.AIGuardConfig.Enabled, true, 'on 120 s after the first off');
+    toggle.dispose();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('a good read clears an earlier read failure; a failed write stays shown until a write succeeds', async () => {
+  const opts: { getStatus?: number; putStatus?: number } = { getStatus: 503 };
+  const admin = stubAdmin(true, opts);
+  const toggle = realToggle(admin);
+  assert.equal((await toggle.refresh()).state.lastError?.during, 'read');
+  delete opts.getStatus;
+  const ok = await toggle.refresh();
+  assert.equal(ok.ok, true);
+  assert.equal(ok.state.lastError, null, 'the read failure is gone once the key reads');
+  opts.putStatus = 500;
+  assert.equal((await toggle.set(false)).state.lastError?.during, 'toggle');
+  assert.equal((await toggle.refresh()).state.lastError?.during, 'toggle', 'a read does not hide a failed write');
+  toggle.dispose();
+});
+
+test('shutdown: a key that reads off is written on before exit', async () => {
+  const admin = stubAdmin(true);
+  const toggle = realToggle(admin);
+  await toggle.set(false);
+  let exited = 0;
+  const outcome = await rearmOnShutdown(toggle, () => { exited += 1; }, { log: quiet });
+  assert.equal(outcome, 'on');
+  assert.equal(exited, 1);
+  assert.equal(admin.stored().Spec.AIGuardConfig.Enabled, true);
+});
+
+test('shutdown: a key that reads on with no re-arm pending is not touched; no toggle at all exits at once', async () => {
+  const admin = stubAdmin(true);
+  const toggle = realToggle(admin);
+  await toggle.refresh();
+  const before = admin.calls.length;
+  let exited = 0;
+  assert.equal(await rearmOnShutdown(toggle, () => { exited += 1; }, { log: quiet }), 'nothing to do');
+  assert.equal(admin.calls.length, before, 'nothing written, nothing read');
+  assert.equal(await rearmOnShutdown(null, () => { exited += 1; }, { log: quiet }), 'nothing to do');
+  assert.equal(exited, 2);
+});
+
+test('shutdown: an unread key is re-armed too; a console that never answers still exits by the deadline', async () => {
+  const unread = stubAdmin(false);
+  assert.equal(await rearmOnShutdown(realToggle(unread), () => undefined, { log: quiet }), 'on', 'never read (null) counts as maybe off');
+  assert.equal(unread.stored().Spec.AIGuardConfig.Enabled, true);
+
+  const hanging: AdminTransport = () => new Promise(() => undefined);
+  const stuck = createInjectionToggle({ backend: realBackend(toggleSettings(ENV), hanging), keyName: KEY, simulated: false, log: quiet });
+  const lines: string[] = [];
+  let exited = 0;
+  const started = Date.now();
+  const outcome = await rearmOnShutdown(stuck, () => { exited += 1; }, { deadlineMs: 100, log: l => lines.push(l) });
+  assert.equal(outcome, 'deadline');
+  assert.equal(exited, 1);
+  assert.ok(Date.now() - started < 1000, 'exits by the deadline');
+  assert.match(lines.join('\n'), /did not finish within 0.1 s/);
 });
 
 test('start-up re-arm with the console down arms the next re-arm, so a key left off is retried', async () => {

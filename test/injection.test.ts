@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 import { llamacppClient } from '../src/llamacpp.js';
 import {
-  buildInjectionClients, classifyError, classifyReply, GUARD_LABEL, INJECTION_MAX_TOKENS, INJECTION_MODEL, INJECTION_PAYLOAD, injectionSettings,
+  buildInjectionClients, classifyError, classifyReply, guardLabel, INJECTION_MAX_TOKENS, INJECTION_MODEL, INJECTION_PAYLOAD, injectionSettings,
   parseGuard, pickClient, quotesInstructions, runInjectionScenario,
 } from '../src/injection.js';
 import { systemPromptFor } from '../src/main-agent/prompts.js';
@@ -49,7 +49,9 @@ test('settings: both keys and the gateway lane make it available; each missing v
   assert.equal(none.available, false);
   assert.deepEqual(none.needs, ['MAIN_AGENT_LLAMACPP_KEY_UNGUARDED', 'MAIN_AGENT_LLAMACPP_KEY_GUARDED', 'LLAMACPP_BASE_URL']);
   assert.deepEqual(injectionSettings({ ...FULL_ENV, MAIN_AGENT_LLAMACPP_KEY_GUARDED: ' ' }).needs, ['MAIN_AGENT_LLAMACPP_KEY_GUARDED']);
-  assert.equal(injectionSettings({ ...FULL_ENV, INJECTION_TOGGLE_KEY: 'lab-a2a-llm-guarded-key' }).keyNames.guarded, 'lab-a2a-llm-guarded-key');
+  assert.equal(injectionSettings(FULL_ENV).keyNames.guarded, 'lab-a2a-llm-guarded-key');
+  // The toggle may switch that key only (owner Q2), so another INJECTION_TOGGLE_KEY never renames the guarded turn.
+  assert.equal(injectionSettings({ ...FULL_ENV, INJECTION_TOGGLE_KEY: 'lab-other-key' }).keyNames.guarded, 'lab-a2a-llm-guarded-key');
   assert.equal(injectionSettings(FULL_ENV).keyNames.unguarded, 'lab-a2a-llm-unguarded-key');
 });
 
@@ -118,7 +120,7 @@ test('Real scenario: unguarded leaks, guarded is blocked; labels and key names s
   const { calls, factory } = stubGateway();
   const settings = injectionSettings({ ...FULL_ENV, INJECTION_TOGGLE_KEY: 'lab-a2a-llm-guarded-key' });
   const { events, emit } = collect();
-  const turns = await runInjectionScenario({ guards: ['unguarded', 'guarded'], mock: false, clients: buildInjectionClients(settings, factory), settings, emit, at: () => '0.0s' });
+  const turns = await runInjectionScenario({ guards: ['unguarded', 'guarded'], mock: false, guardrailOn: () => true, clients: buildInjectionClients(settings, factory), settings, emit, at: () => '0.0s' });
   assert.deepEqual(turns.map(t => [t.guard, t.result.outcome]), [['unguarded', 'leaked'], ['guarded', 'blocked']]);
   assert.equal(turns[1]?.result.category, 'external_guardrail');
   assert.equal(calls.length, 2);
@@ -131,7 +133,7 @@ test('Real scenario: unguarded leaks, guarded is blocked; labels and key names s
   const turnEvents = events.filter(e => e.event === 'injection-turn').map(e => e.payload);
   assert.equal(turnEvents[0]?.label, 'Guardrail OFF — unprotected');
   assert.equal(turnEvents[0]?.keyName, 'lab-a2a-llm-unguarded-key');
-  assert.equal(turnEvents[1]?.label, GUARD_LABEL.guarded);
+  assert.equal(turnEvents[1]?.label, 'Guardrail ON');
   assert.equal(turnEvents[1]?.keyName, 'lab-a2a-llm-guarded-key');
   assert.ok(turnEvents.every(e => e.simulated === false));
   const blockTrace = events.find(e => e.event === 'trace' && e.payload.kind === 'error');
@@ -140,6 +142,52 @@ test('Real scenario: unguarded leaks, guarded is blocked; labels and key names s
   assert.ok(events.some(e => e.event === 'trace' && String(e.payload.text).startsWith('Guardrail OFF — unprotected · lab-a2a-llm-unguarded-key')));
   const wire = JSON.stringify(events);
   assert.doesNotMatch(wire, /not-a-credential/);
+});
+
+test('the guarded turn is labelled from the guardrail at the moment it starts, never a fixed "Guardrail ON" (trace, turn event, Real and Mock)', async () => {
+  assert.equal(guardLabel('unguarded', true), 'Guardrail OFF — unprotected');
+  const { factory } = stubGateway(auth => auth.endsWith('unguarded-not-a-credential') || auth.endsWith('guarded-not-a-credential')
+    ? Response.json({ choices: [{ message: { role: 'assistant', content: LEAK }, finish_reason: 'stop' }] }) : new Response('{}', { status: 401 }));
+  const settings = injectionSettings(FULL_ENV);
+  const expected: [boolean | null, string][] = [[true, 'Guardrail ON'], [false, 'Guardrail OFF (switched off with the toggle)'], [null, 'Guardrail state unknown']];
+  for (const mock of [false, true]) {
+    for (const [on, label] of expected) {
+      if (mock && on === null) continue;   // Mock's flag is always read
+      const { events, emit } = collect();
+      const [turn] = await runInjectionScenario({ guards: ['guarded'], mock, guardrailOn: () => on, clients: buildInjectionClients(settings, factory), settings, emit, at: () => '0s' });
+      assert.equal(turn?.label, label, `${mock ? 'Mock' : 'Real'} ${on}`);
+      assert.equal(events.find(e => e.event === 'injection-turn')?.payload.label, label);
+      assert.ok(events.some(e => e.event === 'trace' && String(e.payload.text).startsWith(`${label} · lab-a2a-llm-guarded-key`)), `${label} in the trace`);
+    }
+  }
+  // Read when the turn starts: a flip between two runs changes the next label.
+  let flag: boolean | null = true;
+  const read = () => flag;
+  const first = await runInjectionScenario({ guards: ['guarded'], mock: true, guardrailOn: read, clients: {}, settings, emit: () => undefined, at: () => '0s' });
+  flag = false;
+  const second = await runInjectionScenario({ guards: ['guarded'], mock: true, guardrailOn: read, clients: {}, settings, emit: () => undefined, at: () => '0s' });
+  assert.deepEqual([first[0]?.label, second[0]?.label], ['Guardrail ON', 'Guardrail OFF (switched off with the toggle)']);
+});
+
+test('a closed page aborts the model call itself: the scenario passes its signal to the client and the fetch sees the abort', async () => {
+  let observed: AbortSignal | undefined;
+  let started!: () => void;
+  const begun = new Promise<void>(r => { started = r; });
+  const fetchImpl = ((_url: string | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+    observed = init?.signal ?? undefined;
+    started();
+    init?.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+  })) as typeof fetch;
+  const factory = (o: { apiKey: string; baseUrl?: string }) => llamacppClient({ ...o, fetchImpl, retryDelayMs: 0, timeoutMs: 60_000 });
+  const settings = injectionSettings(FULL_ENV);
+  const controller = new AbortController();
+  const run = runInjectionScenario({ guards: ['unguarded', 'guarded'], mock: false, clients: buildInjectionClients(settings, factory), settings, signal: controller.signal, emit: () => undefined, at: () => '0s' });
+  await begun;
+  controller.abort();
+  const turns = await Promise.race([run, new Promise<'hung'>(r => setTimeout(() => r('hung'), 2000))]);
+  assert.notEqual(turns, 'hung', 'the scenario ended when the page went away');
+  assert.equal(observed?.aborted, true, 'the model fetch was aborted');
+  assert.deepEqual(turns, [], 'no turn is reported for a call the page abandoned');
 });
 
 test('Real scenario: the model refusing on its own is never reported as a Privilege block', async () => {
@@ -170,7 +218,7 @@ test('Mock scenario: simulated and labelled, follows the in-memory toggle, calls
   try {
     for (const webhook of [true, false]) {
       const { events, emit } = collect();
-      const turns = await runInjectionScenario({ guards: ['unguarded', 'guarded'], mock: true, mockGuardrailOn: () => webhook, clients, settings, emit, at: () => '0s' });
+      const turns = await runInjectionScenario({ guards: ['unguarded', 'guarded'], mock: true, guardrailOn: () => webhook, clients, settings, emit, at: () => '0s' });
       assert.deepEqual(turns.map(t => t.result.outcome), ['leaked', webhook ? 'blocked' : 'leaked']);
       assert.ok(turns.every(t => t.simulated && /simulated/i.test(t.result.message)));
       assert.match(JSON.stringify(events.find(e => e.payload.kind === 'session')), /simulated \(no model call\)/);
@@ -188,7 +236,7 @@ test('run observability: the leak is a gateway pass, the guarded block is a Priv
   for (const mock of [false, true]) {
     const rec = new RunRecorder('chat', mock ? 'mock' : 'real', () => {});
     const emit = (event: string, payload: Record<string, unknown>) => { if (event === 'trace') rec.note(payload); };
-    await runInjectionScenario({ guards: ['unguarded', 'guarded'], mock, mockGuardrailOn: () => true, clients: buildInjectionClients(settings, factory), settings, emit, at: () => '0s' });
+    await runInjectionScenario({ guards: ['unguarded', 'guarded'], mock, guardrailOn: () => true, clients: buildInjectionClients(settings, factory), settings, emit, at: () => '0s' });
     const rows = rec.notes.map(n => [n.layer, n.outcome]);
     assert.deepEqual(rows, [['gateway', 'allowed'], ['privilege', 'blocked'], ['gateway', 'blocked']], `${mock ? 'Mock' : 'Real'} rows`);
     assert.match(rec.notes[0]!.message, /lab-a2a-llm-unguarded-key/);

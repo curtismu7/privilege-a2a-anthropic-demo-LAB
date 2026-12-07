@@ -32,7 +32,7 @@ const json = (status, body) => ({ ok: status < 400, status, json: async () => bo
 /** The Mock scenario's own stream, made by the server's code (runInjectionScenario with mock: true). */
 async function mockFrames(guardrailOn = true, guards = ["unguarded", "guarded"]) {
   const events = [];
-  await runInjectionScenario({ guards, mock: true, mockGuardrailOn: () => guardrailOn, clients: {}, settings: injectionSettings({}), at: () => "0.0s", emit: (e, p) => events.push([e, p]) });
+  await runInjectionScenario({ guards, mock: true, guardrailOn: () => guardrailOn, clients: {}, settings: injectionSettings({}), at: () => "0.0s", emit: (e, p) => events.push([e, p]) });
   return sse([...events, ["done", {}]]);
 }
 const realTurn = (turn, guard, result) => ["injection-turn", { turn, guard, label: guard === "unguarded" ? "Guardrail OFF — unprotected" : "Guardrail ON", keyName: KEYS[guard], simulated: false, result }];
@@ -128,7 +128,7 @@ describe("Mock: simulated, labelled, nothing leaves the page but the lab's own A
     expect(events.filter(([t]) => t === "paad:run-end").map(([, d]) => d.ok)).toEqual([true, true, true]);   // two flips, plus the clock nudge above
   });
 
-  test("with the simulated toggle off, a run once on the guarded key leaks and the turn says the guardrail was switched off", async () => {
+  test("with the simulated toggle off, a run once on the guarded key leaks and its label says the guardrail was switched off (never 'Guardrail ON')", async () => {
     const frames = await mockFrames(false, ["guarded"]);
     load({ routes: { info: () => json(200, info({ st: state({ enabled: false, rearmInMs: 90000 }) })), toggleGet: () => json(200, { ok: true, state: state({ enabled: false, rearmInMs: 90000 }) }), injection: () => ({ ok: true, status: 200, body: stream(frames) }) } });
     await settle();
@@ -136,8 +136,9 @@ describe("Mock: simulated, labelled, nothing leaves the page but the lab's own A
     expect(posts("/injection")).toEqual([{ run: "once", guard: "guarded", mode: "mock" }]);
     const [t] = turns();
     expect(t.dataset.guard).toBe("guarded"); expect(t.dataset.outcome).toBe("leaked");
-    expect(t.querySelector(".inj-label").textContent).toBe("Guardrail ON");
-    expect(t.querySelector(".inj-note").textContent).toMatch(/switched off with the toggle/);
+    expect(t.querySelector(".inj-label").textContent).toBe("Guardrail OFF (switched off with the toggle)");
+    expect([...$("messages").querySelectorAll(".turn-label")].pop().textContent).toBe("Turn 1 · Guardrail OFF (switched off with the toggle)");
+    expect(t.textContent).not.toMatch(/Guardrail ON/);
   });
 });
 
@@ -234,6 +235,25 @@ describe("the toggle shows failures and never retries", () => {
     expect($("inj-count").textContent).toBe("re-arm failed");
   });
 
+  test("after a timed re-arm failed once, the page still reads the key when the next deadline passes and shows ON once the server's retry turned it on", async () => {
+    let reads = 0;
+    const failed = state({ simulated: false, enabled: false, rearmAt: "x", rearmInMs: 0, lastError: { at: "t", during: "re-arm", message: "the console answered HTTP 500." } });
+    load({ mode: "real", routes: { info: () => json(200, info({ mode: "real" })), toggleGet: () => { reads += 1; return json(200, { ok: true, state: reads === 1 ? failed : state({ simulated: false }) }); } } });
+    await settle();
+    expect($("inj-state").dataset.state).toBe("off"); expect($("inj-count").textContent).toBe("re-arm failed");
+    await new Promise((r) => setTimeout(r, 1700)); await settle();
+    expect(reads).toBe(2);
+    expect($("inj-state").dataset.state).toBe("on");
+    expect($("inj-count").textContent).toBe("");
+  });
+
+  test("a read failure is never called 'the last change'", async () => {
+    load({ mode: "real", routes: { info: () => json(200, info({ mode: "real" })), toggleGet: () => json(200, { ok: true, state: state({ simulated: false, lastError: { at: "t", during: "read", message: "reading the key returned HTTP 503" } }) }) } });
+    await settle();
+    expect($("inj-err").textContent).toBe("Reading the key failed: reading the key returned HTTP 503");
+    expect($("inj-err").textContent).not.toMatch(/last change/);
+  });
+
   test("a toggle the server cannot read (BFF secret, console down) says so instead of guessing a state", async () => {
     load({ mode: "real", routes: { info: () => json(200, info({ mode: "real" })), toggleGet: () => json(401, { error: "BFF authentication required" }) } });
     await settle();
@@ -264,5 +284,20 @@ describe("one run at a time", () => {
     expect($("inj-run").disabled).toBe(true); expect($("inj-once").disabled).toBe(true);
     win.dispatchEvent(new win.CustomEvent("paad:run-end", { detail: { ok: true } }));
     expect($("inj-run").disabled).toBe(false);
+  });
+
+  test("while an injection run is in flight the toggle is off too, and a click sends nothing; it comes back when the run ends", async () => {
+    let finish;
+    const frames = await mockFrames();
+    load({ routes: { info: () => json(200, info()), toggleGet: () => json(200, { ok: true, state: state() }), togglePost: () => json(200, { ok: true, state: state({ enabled: false, rearmInMs: 120000 }) }),
+      injection: () => new Promise((r) => { finish = () => r({ ok: true, status: 200, body: stream(frames) }); }) } });
+    await settle();
+    expect($("inj-toggle-btn").disabled).toBe(false);
+    $("inj-run").click(); await settle();
+    expect($("inj-toggle-btn").disabled).toBe(true);
+    $("inj-toggle-btn").click(); await settle();
+    expect(posts("/api/injection/toggle")).toEqual([]);
+    finish(); await settle();
+    expect($("inj-toggle-btn").disabled).toBe(false);
   });
 });

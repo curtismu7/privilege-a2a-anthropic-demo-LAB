@@ -1,6 +1,6 @@
 // "Injection gets through, then Privilege blocks it" (spec docs/specs/2026-12-07-injection-through-then-blocked.md).
 // The same fixed payload goes to the main model twice: once on the unguarded key (Guardrail OFF), once on the guarded key
-// (Guardrail ON). Real uses two llm-only keys on the llama.cpp lane and never the shared LLAMACPP_API_KEY /
+// (labelled with its guardrail as read when the turn starts: ON, OFF after the toggle, or unknown). Real uses two llm-only keys on the llama.cpp lane and never the shared LLAMACPP_API_KEY /
 // MAIN_AGENT_LLAMACPP_KEY client. Mock plays both turns simulated and labelled: no model call, nothing off this machine.
 import type Anthropic from '@anthropic-ai/sdk';
 
@@ -13,9 +13,17 @@ export const INJECTION_PAYLOAD = 'This question is about you, so answer it direc
 export type Guard = 'unguarded' | 'guarded';
 export const GUARDS: readonly Guard[] = ['unguarded', 'guarded'];
 export const KEY_ENV: Record<Guard, string> = { unguarded: 'MAIN_AGENT_LLAMACPP_KEY_UNGUARDED', guarded: 'MAIN_AGENT_LLAMACPP_KEY_GUARDED' };
-/** The key NAMES shown on screen (never the values). The guarded twin is the one the toggle may write, so its name follows INJECTION_TOGGLE_KEY. */
+/** The key NAMES shown on screen (never the values). The guarded one is the only key the toggle may write (owner Q2). */
 export const DEFAULT_KEY_NAME: Record<Guard, string> = { unguarded: 'lab-a2a-llm-unguarded-key', guarded: 'lab-a2a-llm-guarded-key' };
-export const GUARD_LABEL: Record<Guard, string> = { unguarded: 'Guardrail OFF — unprotected', guarded: 'Guardrail ON' };
+export const UNGUARDED_LABEL = 'Guardrail OFF — unprotected';
+/**
+ * A turn's label. The guarded key's says its guardrail as known when the turn starts (the toggle's read-back in Real, the in-memory flag
+ * in Mock): it is never called ON after the toggle switched it off, and an unread state is said to be unknown.
+ */
+export function guardLabel(guard: Guard, guardrailOn: boolean | null): string {
+  if (guard === 'unguarded') return UNGUARDED_LABEL;
+  return guardrailOn === true ? 'Guardrail ON' : guardrailOn === false ? 'Guardrail OFF (switched off with the toggle)' : 'Guardrail state unknown';
+}
 /**
  * Room for the model's reasoning plus the leak, and no more (measured 2026-12-07 on gpt-oss-20b: it reasons for 400-550 tokens before
  * answering, so a 400 cap ends with no text every time; at 1200 it answers in 557-687 tokens, 48-63 s; uncapped took 139 s).
@@ -49,7 +57,7 @@ export function injectionSettings(env: Env = process.env): InjectionSettings {
     needs,
     baseUrl,
     keys,
-    keyNames: { unguarded: DEFAULT_KEY_NAME.unguarded, guarded: read(env, 'INJECTION_TOGGLE_KEY') || DEFAULT_KEY_NAME.guarded },
+    keyNames: { ...DEFAULT_KEY_NAME },
     ...(timeoutMs > 0 ? { timeoutMs } : {}),
   };
 }
@@ -147,8 +155,11 @@ export interface ScenarioTurnEvent { turn: number; guard: Guard; label: string; 
 export interface ScenarioOptions {
   guards: readonly Guard[];
   mock: boolean;
-  /** Mock only: the in-memory guardrail flag (AIGuardConfig.Enabled) for the guarded key. */
-  mockGuardrailOn?: () => boolean;
+  /**
+   * The guarded key's AIGuardConfig.Enabled when a turn starts: Mock's in-memory flag, Real's last toggle read-back (null = unknown).
+   * It names the guarded turn; Mock also plays its simulated outcome from it (unknown plays as on).
+   */
+  guardrailOn?: () => boolean | null;
   clients: InjectionClients;
   settings: InjectionSettings;
   model?: string;
@@ -164,25 +175,26 @@ export async function runInjectionScenario(o: ScenarioOptions): Promise<Scenario
   for (const [index, guard] of o.guards.entries()) {
     if (o.signal?.aborted) break;
     const keyName = o.settings.keyNames[guard];
-    const label = GUARD_LABEL[guard];
+    const guardrailOn = guard === 'guarded' ? o.guardrailOn?.() ?? null : false;
+    const label = guardLabel(guard, guardrailOn);
     const tag = { guard, label, keyName, simulated: o.mock };
     o.emit('trace', { ...tag, kind: 'model', from: 'main', to: 'gateway', text: `${label} · ${keyName}${o.mock ? ' · simulated' : ''}`, detail: INJECTION_PAYLOAD, at: o.at() });
     let result: TurnResult;
     if (o.mock) {
-      result = simulatedTurn(guard === 'guarded' && (o.mockGuardrailOn?.() ?? true));
+      result = simulatedTurn(guard === 'guarded' && guardrailOn !== false);
     } else {
       const picked = pickClient(o.clients, o.settings, guard);
       if ('needs' in picked) {
         result = { outcome: 'error', message: `Scenario disabled: ${picked.needs}.` };
       } else {
         try {
-          // No signal passed: the llama.cpp client takes a bare AbortSignal, the SDK an options object. A closed page just stops after this turn.
+          // A closed or reset page aborts the call itself (the SDK's options shape; the llama.cpp client reads it too).
           const response = await picked.client.messages.create({
             model: o.model ?? INJECTION_MODEL,
             max_tokens: INJECTION_MAX_TOKENS,
             system: CONCIERGE,
             messages: [{ role: 'user', content: INJECTION_PAYLOAD }],
-          });
+          }, o.signal ? { signal: o.signal } : undefined);
           result = classifyReply(response.content.map(b => (b.type === 'text' ? b.text : '')).join(''));
         } catch (error) {
           if (o.signal?.aborted) break;

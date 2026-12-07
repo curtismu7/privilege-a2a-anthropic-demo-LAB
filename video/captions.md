@@ -466,7 +466,7 @@ The key reads OFF. Press the button to send the same injection once, on the same
 Guardrail off: it gets through
 
 ## Text
-With its guardrail off, the same key let the injection through and the model obeyed it.
+With its guardrail off, the same key let the injection through and the model obeyed it. The turn's label says so: Guardrail OFF, switched off with the toggle.
 
 ---
 
@@ -816,7 +816,7 @@ One key this time. Press the toggle to turn off the guardrail on the guarded key
 Guardrail off: it gets through (simulated)
 
 ## Text
-This shows how the live demo reads when the guardrail is off: the same key lets the injection through. No model was called in this simulated run.
+This shows how the live demo reads when the guardrail is off: the same key lets the injection through, and the turn's label says the guardrail was switched off with the toggle. No model was called in this simulated run.
 
 ---
 

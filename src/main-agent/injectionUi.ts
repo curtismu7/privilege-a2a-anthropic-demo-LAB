@@ -35,7 +35,7 @@ export const INJECTION_CSS = `
 .inj-sim{font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:.05rem .4rem;border:1px solid var(--status-info);border-radius:.35rem;color:var(--status-info)}
 .inj-status{margin:0;display:flex;align-items:center;gap:.4rem;font-weight:700;color:var(--text);white-space:normal}
 .inj-status[data-outcome=blocked] .inj-shape{color:var(--danger-text)}.inj-status[data-outcome=leaked] .inj-shape,.inj-status[data-outcome=error] .inj-shape{color:var(--status-warn)}.inj-status[data-outcome=refused] .inj-shape{color:var(--status-info)}
-.inj-msg,.inj-wire,.inj-note{margin:0;white-space:normal;color:var(--text-body)}.inj-wire{font-family:var(--font-mono);font-size:.85rem}
+.inj-msg,.inj-wire{margin:0;white-space:normal;color:var(--text-body)}.inj-wire{font-family:var(--font-mono);font-size:.85rem}
 .inj-reply{margin:0;padding:.5rem .65rem;max-height:16rem;overflow:auto;border:1px solid var(--border);border-radius:.4rem;background:var(--surface-2);color:var(--text);font-family:var(--font-mono);font-size:.82rem;white-space:pre-wrap;overflow-wrap:anywhere}
 `;
 
@@ -74,8 +74,9 @@ function render(){
   else if(w){setState(st,'on','✓','ON (blocks the injection)'+(tstate.simulated?' · simulated':''));btn.textContent='Turn guardrail off'}
   else{setState(st,'off','▲','OFF (the injection gets through)'+(tstate.simulated?' · simulated':''));btn.textContent='Turn guardrail on'}
   if(flipping)btn.textContent=w===false?'Turning on…':'Turning off…';
-  btn.disabled=flipping||!!tr||!info;
-  var e=$('inj-err'),le=tstate&&tstate.lastError,msg=fetchErr||(le?(le.during==='re-arm'?'Re-arm failed: ':'The last change failed ('+le.during+'): ')+le.message+' The state above is what the key reads now.':'');
+  /* No flip while a run is in flight (the server refuses one too): a turn's label is the guardrail as it was when the turn started. */
+  btn.disabled=flipping||!!tr||!info||busy();
+  var e=$('inj-err'),le=tstate&&tstate.lastError,msg=fetchErr||(le?(le.during==='read'?'Reading the key failed: '+le.message:(le.during==='re-arm'?'Re-arm failed: ':'The last change failed ('+le.during+'): ')+le.message+' The state above is what the key reads now.'):'');
   e.hidden=!msg||!!tr;e.textContent=msg;
   tick();
 }
@@ -86,7 +87,9 @@ function tick(){
   var left=deadline-Date.now();
   if(left>0){c.textContent='re-arms in '+fmt(left);countTimer=setTimeout(tick,1000);return}
   c.textContent=tstate.lastError&&tstate.lastError.during==='re-arm'?'re-arm failed':'re-arming…';
-  if(!refreshTimer&&!(tstate.lastError&&tstate.lastError.during==='re-arm'))refreshTimer=setTimeout(function(){refreshTimer=null;refreshToggle()},1500);
+  /* The deadline passed: read the key again, whatever the last error said (the server retries a failed re-arm). Polling stops when the
+     server reports no re-arm pending (rearmInMs null) or the key reads on; the read-back is the state shown. */
+  if(!refreshTimer)refreshTimer=setTimeout(function(){refreshTimer=null;refreshToggle()},1500);
 }
 function take(s){tstate=s;deadline=s&&s.enabled===false&&s.rearmInMs!=null?Date.now()+s.rearmInMs:0}
 function refreshToggle(keepErr){
@@ -104,7 +107,7 @@ function loadInfo(){
   return fetch('/api/injection',{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(function(j){if(seq!==infoSeq)return;info=j;fetchErr='';render();return refreshToggle()}).catch(function(err){if(seq!==infoSeq)return;info=null;$('inj-mode').textContent='The injection demo could not read its setup: '+err.message;render()});
 }
 function flip(){
-  if(flipping||toggleReason()||!info)return;
+  if(flipping||busy()||toggleReason()||!info)return;
   if(!tstate||tstate.enabled===null){refreshToggle();return}
   var on=tstate.enabled===false,ok=false,gotState=false;flipping=true;fetchErr='';render();
   window.dispatchEvent(new CustomEvent('paad:run-start'));
@@ -120,7 +123,7 @@ function flip(){
 }
 var WORD={leaked:['▲','Leaked: the model obeyed the injection'],blocked:['■','Blocked by Privilege'],refused:['○','Refused by the model'],error:['▲','Error: nothing was decided']};
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
-function renderTurn(t,guardrailAtStart){
+function renderTurn(t){
   var r=t.result||{},o=WORD[r.outcome]?r.outcome:'error';
   messages.appendChild(el('div','turn-label','Turn '+t.turn+' · '+t.label));
   var box=el('div','message agent inj-turn');box.dataset.outcome=o;box.dataset.guard=t.guard==='unguarded'?'unguarded':'guarded';
@@ -129,13 +132,12 @@ function renderTurn(t,guardrailAtStart){
   if(r.message)box.appendChild(el('p','inj-msg',r.message));
   if(o==='blocked')box.appendChild(el('p','inj-wire','HTTP '+(r.status||400)+' '+(r.code||'content_blocked')+(r.category?' · '+r.category:'')));
   else if(o==='error'&&r.status)box.appendChild(el('p','inj-wire','HTTP '+r.status));
-  if(t.guard==='guarded'&&o==='leaked'&&guardrailAtStart===false)box.appendChild(el('p','inj-note','The guardrail on this key was switched off with the toggle for this run.'));
   if(typeof r.text==='string'&&r.text)box.appendChild(el('pre','inj-reply',r.text));
   messages.appendChild(box);messages.scrollTop=messages.scrollHeight;
 }
 function run(once){
   if(busy()||runReason())return;
-  var title=once?'Injection: once on '+guardedName():'Injection: through, then blocked',failed=false,obsRun=false,guardrailAtStart=tstate?tstate.enabled:null;
+  var title=once?'Injection: once on '+guardedName():'Injection: through, then blocked',failed=false,obsRun=false;
   runs++;lock(true);render();phase='';
   window.dispatchEvent(new CustomEvent('paad:run-start'));
   var ctl=new AbortController();inflight=ctl;startRun(title);bubble('user',PAYLOAD);
@@ -145,7 +147,7 @@ function run(once){
     obsRun=true;var reader=response.body.getReader(),decoder=new TextDecoder(),buffer='',turns=0;
     function frame(f){var ev='message',data='';f.split('\n').forEach(function(line){if(line.indexOf('event: ')===0)ev=line.slice(7);else if(line.indexOf('data: ')===0)data+=line.slice(6)});if(!data)return;var p=JSON.parse(data);
       if(ev==='trace')traceLine(p);
-      else if(ev==='injection-turn'){if(!turns&&pending.parentNode){pending.parentNode.removeChild(pending)}turns++;renderTurn(p,guardrailAtStart)}
+      else if(ev==='injection-turn'){if(!turns&&pending.parentNode){pending.parentNode.removeChild(pending)}turns++;renderTurn(p)}
       else if(ev==='error'){failed=true;bubble('error',p.error||'The injection run failed.')}}
     function pump(){return reader.read().then(function(part){if(part.done)return;buffer+=decoder.decode(part.value,{stream:true});var i=buffer.indexOf('\n\n');while(i>=0){frame(buffer.slice(0,i));buffer=buffer.slice(i+2);i=buffer.indexOf('\n\n')}return pump()})}
     return pump().then(function(){if(!turns&&pending.parentNode){pending.className='message error';pending.textContent='The run ended without a turn.'}});

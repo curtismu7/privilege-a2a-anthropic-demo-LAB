@@ -118,6 +118,8 @@ test('story: the injection beats are Story only, one block after Part 1, offered
   const video = readFileSync(`${root}video/take.py`, 'utf8');
   assert.ok(!/"inj_[a-z_]+"/.test(video), 'the recorded video has no injection beat');
   const captions = loadCaptions() as unknown as { steps: Record<string, { title: string; text: string }> };
+  // The guarded leak's label is the toggle state (review finding 2), and both wordings say so.
+  for (const k of ['inj_b_leaked', 'sample_inj_b_leaked']) assert.match(captions.steps[k]?.text ?? '', /switched off with the toggle/, k);
   for (const k of ['sample_inj_a_through', 'sample_inj_a_blocked', 'sample_inj_b_off', 'sample_inj_b_leaked']) assert.match(`${captions.steps[k]?.title} ${captions.steps[k]?.text}`, /simulated/i, `${k} says it is simulated`);
 });
 

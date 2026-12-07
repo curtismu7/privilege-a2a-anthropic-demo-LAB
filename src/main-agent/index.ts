@@ -1,4 +1,5 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { constants as osConstants } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import Anthropic from '@anthropic-ai/sdk';
@@ -24,7 +25,7 @@ import { playSimulated, simulatedRunFor } from '../storyReplay.js';
 import { caseFor, chatPath, isMock } from '../mockChat.js';
 import { parseBedrockBody, simulateBedrock } from '../bedrockSim.js';
 import { buildInjectionClients, GUARDS, INJECTION_MODEL, injectionSettings, parseGuard, pickClient, runInjectionScenario, type Guard } from '../injection.js';
-import { allowListError, createInjectionToggle, mockBackend, realBackend, TOGGLE_FIELD, toggleSettings, type InjectionToggle } from '../injectionToggle.js';
+import { allowListError, createInjectionToggle, mockBackend, realBackend, rearmOnShutdown, TOGGLE_FIELD, toggleSettings, type InjectionToggle } from '../injectionToggle.js';
 
 /** The token counts a model call reported, for the trace. Absent when the provider sent none. */
 function tokenCounts(message: Anthropic.Message): { input: number; output: number } | undefined {
@@ -63,6 +64,8 @@ const realToggle: InjectionToggle | null = toggleConfig.available
   : null;
 const mockToggleBackend = mockBackend(true);
 const mockToggle = createInjectionToggle({ backend: mockToggleBackend, keyName: injection.keyNames.guarded, simulated: true });
+/** /injection runs in progress: a page flip of the toggle is refused while one runs, so a turn's label stays true for its call. */
+let injectionRunsInFlight = 0;
 
 const app = express();
 // First: Host check and same-origin writes for the browser-facing API (LAB_ALLOWED_HOSTS = the lab-proxy's name; loopback always).
@@ -640,6 +643,7 @@ app.post('/api/injection/toggle', async (req: Request, res: Response) => {
   const refused = allowListError({ keyName: mock ? mockToggle.state().keyName : toggleConfig.keyName }, body);
   if (refused) { res.status(403).json({ error: 'not_allowed', message: refused }); return; }
   if (typeof body.on !== 'boolean') { res.status(400).json({ error: 'the only accepted body is { "on": true | false }' }); return; }
+  if (injectionRunsInFlight > 0) { res.status(409).json({ error: 'run_in_progress', message: 'An injection run is in progress. Wait for it to end, then switch the guardrail.' }); return; }
   const toggle = toggleFor(mock);
   if ('needs' in toggle) { res.status(409).json({ error: 'toggle_not_configured', message: toggle.needs }); return; }
   const result = await toggle.set(body.on);
@@ -669,15 +673,17 @@ app.post('/injection', async (req: Request, res: Response) => {
   const at = () => `${((Date.now() - startedAt) / 1000).toFixed(1)}s`;
   const abort = new AbortController();
   res.on('close', () => { if (!res.writableEnded) abort.abort(); });
+  injectionRunsInFlight += 1;
   try {
     await runInjectionScenario({
-      guards, mock, mockGuardrailOn: mockToggleBackend.value, clients: injectionClients, settings: injection, 
-      signal: abort.signal, at, emit: (event, payload) => sendSse(res, event, payload),
+      guards, mock, guardrailOn: mock ? mockToggleBackend.value : () => realToggle?.state().enabled ?? null,
+      clients: injectionClients, settings: injection, signal: abort.signal, at, emit: (event, payload) => sendSse(res, event, payload),
     });
     if (!abort.signal.aborted) sendSse(res, 'done', {});
   } catch (error) {
     if (!abort.signal.aborted) sendSse(res, 'error', { error: error instanceof Error ? error.message : 'The injection scenario failed.' });
   } finally {
+    injectionRunsInFlight -= 1;
     if (!res.writableEnded) res.end();
   }
 });
@@ -689,3 +695,9 @@ app.listen(config.port, config.host, () => {
   // Q3: the guarded key is re-armed at start-up too (a crash or a closed tab must not leave the guardrail off). On only, never off.
   if (realToggle) void realToggle.startup();
 });
+
+// Q3 on the way out: a lab stopped within the 120 s after "off" would leave the key off until the next start. Re-arm it first (bounded,
+// docker stop allows 10 s), then exit with the usual 128 + signal code. A second signal kills at once.
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.once(signal, () => { void rearmOnShutdown(realToggle, () => process.exit(128 + osConstants.signals[signal])); });
+}
