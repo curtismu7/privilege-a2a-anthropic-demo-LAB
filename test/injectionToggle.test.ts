@@ -319,6 +319,19 @@ test('shutdown: an unread key is re-armed too; a console that never answers stil
   assert.match(lines.join('\n'), /did not finish within 0.1 s/);
 });
 
+test('shutdown: an off still in flight counts as maybe off; the re-arm is queued behind it and the key ends on', async () => {
+  const admin = stubAdmin(true, { delayMs: 100 });
+  const toggle = realToggle(admin);
+  await toggle.refresh();
+  const off = toggle.set(false);   // not awaited: SIGTERM arrives while the off PUT is still out
+  let exited = 0;
+  const outcome = await rearmOnShutdown(toggle, () => { exited += 1; }, { log: quiet, deadlineMs: 5000 });
+  await off;
+  assert.equal(outcome, 'on');
+  assert.equal(exited, 1);
+  assert.equal(admin.stored().Spec.AIGuardConfig.Enabled, true, 'the re-arm ran after the off landed');
+});
+
 test('start-up re-arm with the console down arms the next re-arm, so a key left off is retried', async () => {
   mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   try {

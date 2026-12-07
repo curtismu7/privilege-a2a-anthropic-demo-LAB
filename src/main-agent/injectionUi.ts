@@ -57,6 +57,8 @@ function busy(){return runs>0||active>0||(typeof inflight!=='undefined'&&!!infli
 function runReason(){if(!info)return 'Reading the setup…';if(mode()==='mock')return '';return info.scenario.realAvailable?'':'Real needs '+info.scenario.needs.join(', ')+' in this lab’s .env. Switch to Mock to see it simulated.'}
 function toggleReason(){if(!info)return '';if(mode()==='mock')return '';if(info.toggle.realAvailable)return '';return 'The live toggle is off: '+(info.toggle.refused||('it needs '+info.toggle.needs.join(', ')+' in this lab’s .env'))+'.'}
 function guardedName(){return (tstate&&tstate.keyName)||(info&&info.scenario.keyNames.guarded)||'the guarded key'}
+/* One full stop at the end of a sentence, never two: server messages often end with their own. */
+function stop(t){return /[.!?…]$/.test(t)?t:t+'.'}
 function fmt(ms){var s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2)}
 function setState(el,state,shape,word){el.dataset.state=state;el.querySelector('.inj-shape').textContent=shape;el.querySelector('.inj-word').textContent=word}
 function render(){
@@ -70,28 +72,29 @@ function render(){
   var t=$('inj-treason');t.hidden=!tr;t.textContent=tr;
   var st=$('inj-state'),btn=$('inj-toggle-btn'),w=tstate?tstate.enabled:null;
   sec.dataset.guardrail=tr?'unknown':w===true?'on':w===false?'off':'unknown';
-  if(tr||w===null){setState(st,'unknown','○',tr?'not available':flipping?'reading…':'not read yet');btn.textContent='Read it again'}
+  if(tr||w===null){setState(st,'unknown','○',tr?'not available':flipping?'reading…':(tstate||fetchErr)?'unknown':'not read yet');btn.textContent='Read it again'}
   else if(w){setState(st,'on','✓','ON (blocks the injection)'+(tstate.simulated?' · simulated':''));btn.textContent='Turn guardrail off'}
   else{setState(st,'off','▲','OFF (the injection gets through)'+(tstate.simulated?' · simulated':''));btn.textContent='Turn guardrail on'}
   if(flipping)btn.textContent=w===false?'Turning on…':'Turning off…';
   /* No flip while a run is in flight (the server refuses one too): a turn's label is the guardrail as it was when the turn started. */
   btn.disabled=flipping||!!tr||!info||busy();
-  var e=$('inj-err'),le=tstate&&tstate.lastError,msg=fetchErr||(le?(le.during==='read'?'Reading the key failed: '+le.message:(le.during==='re-arm'?'Re-arm failed: ':'The last change failed ('+le.during+'): ')+le.message+' The state above is what the key reads now.'):'');
+  var e=$('inj-err'),le=tstate&&tstate.lastError,msg=fetchErr||(le?(le.during==='read'?'Reading the key failed: '+le.message:stop((le.during==='re-arm'?'Re-arm failed: ':'The last change failed ('+le.during+'): ')+le.message)+(w===null?' The key could not be read back, so its state is unknown.':' The state above is what the key reads now.')):'');
   e.hidden=!msg||!!tr;e.textContent=msg;
   tick();
 }
 function tick(){
   clearTimeout(countTimer);countTimer=null;var c=$('inj-count');
-  if(!tstate||tstate.enabled!==false||toggleReason()){c.textContent='';return}
+  /* Off or unknown (a write or read-back that timed out) with a re-arm pending: count down, then poll. A key that reads on needs no re-arm. */
+  if(!tstate||tstate.enabled===true||toggleReason()){c.textContent='';return}
   if(tstate.rearmInMs===null||tstate.rearmInMs===undefined){c.textContent='';return}
   var left=deadline-Date.now();
   if(left>0){c.textContent='re-arms in '+fmt(left);countTimer=setTimeout(tick,1000);return}
   c.textContent=tstate.lastError&&tstate.lastError.during==='re-arm'?'re-arm failed':'re-arming…';
   /* The deadline passed: read the key again, whatever the last error said (the server retries a failed re-arm). Polling stops when the
-     server reports no re-arm pending (rearmInMs null) or the key reads on; the read-back is the state shown. */
+     server reports no re-arm pending (rearmInMs null) or the key reads on, never on an unknown read-back; the read-back is the state shown. */
   if(!refreshTimer)refreshTimer=setTimeout(function(){refreshTimer=null;refreshToggle()},1500);
 }
-function take(s){tstate=s;deadline=s&&s.enabled===false&&s.rearmInMs!=null?Date.now()+s.rearmInMs:0}
+function take(s){tstate=s;deadline=s&&s.enabled!==true&&s.rearmInMs!=null?Date.now()+s.rearmInMs:0}
 function refreshToggle(keepErr){
   if(toggleReason()){tstate=null;render();return Promise.resolve()}
   var seq=++toggleSeq,m=mode();
@@ -114,8 +117,8 @@ function flip(){
   fetch('/api/injection/toggle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:on,mode:mode()})}).then(function(r){return r.json().then(function(j){return{ok:r.ok,status:r.status,j:j}})}).then(function(x){
     if(x.j&&x.j.state){take(x.j.state);gotState=true}
     ok=x.ok&&!!(x.j&&x.j.ok);
-    if(!ok&&!(x.j&&x.j.state&&x.j.state.lastError))fetchErr='The change failed: HTTP '+x.status+(x.j&&(x.j.error||x.j.message)?' '+(x.j.message||x.j.error):'')+'.';
-  }).catch(function(err){fetchErr='The change failed: '+err.message+'.'}).then(function(){
+    if(!ok&&!(x.j&&x.j.state&&x.j.state.lastError))fetchErr=stop('The change failed: HTTP '+x.status+(x.j&&(x.j.error||x.j.message)?' '+(x.j.message||x.j.error):''));
+  }).catch(function(err){fetchErr=stop('The change failed: '+err.message)}).then(function(){
     flipping=false;render();window.dispatchEvent(new CustomEvent('paad:run-end',{detail:{ok:ok}}));
     /* The server re-reads the key after a failed write and sends that state; only when it sent none is the key read again here. Never a retry. */
     if(!ok&&!gotState)refreshToggle(true);

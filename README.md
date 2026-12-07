@@ -557,7 +557,7 @@ main model (the llama.cpp lane, model `llama.cpp`) with the concierge's prompt, 
 - **The live toggle** (way B) flips one field, `AIGuardConfig.Enabled` (the whole guardrail), on the guarded key only, through this lab's server (the
   browser never gets admin access). **Run once on the guarded key** then shows the payload leak with the guardrail off and blocked with it on. (The
   webhook detector alone is not enough: with only it off, the gateway's built-in detector blocks the leaked response instead.) The
-  state shown is what the server read back from the tenant after each write: ✓ ON, ▲ OFF with a "re-arms in m:ss" countdown, or ○ not read yet.
+  state shown is what the server read back from the tenant after each write: ✓ ON, ▲ OFF with a "re-arms in m:ss" countdown, or ○ not read yet (unknown when a read-back failed).
 - **Re-arm.** Turning it off arms a 120 s timer that turns it back on; the server also turns it on at start-up and when the lab is stopped
   (SIGTERM or SIGINT, within 8 s, so inside `docker stop`'s 10 s; on only, never off). Another off while it already reads off keeps the first
   deadline: repeated offs never keep it off past 120 s. A failed write or re-arm is shown with its HTTP status and the key's real state. A failed

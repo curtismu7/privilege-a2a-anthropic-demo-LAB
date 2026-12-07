@@ -175,6 +175,8 @@ export interface InjectionToggle {
   /** A live read (serialized with flips). */
   refresh(): Promise<FlipResult>;
   set(on: boolean, during?: ToggleError['during']): Promise<FlipResult>;
+  /** True while an off is queued or in flight: its write may already be at the console, so the key may read off soon. */
+  offPending(): boolean;
   /** Re-arm at start-up: on only, never off. */
   startup(): Promise<FlipResult>;
   dispose(): void;
@@ -190,6 +192,7 @@ export function createInjectionToggle(o: { backend: Backend; keyName: string; si
   let timer: ReturnType<typeof setTimeout> | null = null;
   let lastError: ToggleError | null = null;
   let queue: Promise<unknown> = Promise.resolve();
+  let offsInFlight = 0;
 
   const iso = (t: number | null) => (t === null ? null : new Date(t).toISOString());
   const state = (): ToggleState => ({
@@ -235,7 +238,17 @@ export function createInjectionToggle(o: { backend: Backend; keyName: string; si
         return { ok: false, state: state(), error: message };
       }
     }),
-    set: (on, during = 'toggle') => serialize(async () => {
+    offPending: () => offsInFlight > 0,
+    set: (on, during = 'toggle') => {
+      if (!on) offsInFlight += 1;
+      const done = setNow(on, during);
+      return on ? done : done.finally(() => { offsInFlight -= 1; });
+    },
+    startup: () => api.set(true, 'start-up'),
+    dispose: clearRearm,
+  };
+  function setNow(on: boolean, during: ToggleError['during']): Promise<FlipResult> {
+    return serialize(async () => {
       try {
         const wrote = await o.backend.writeEnabled(on);
         enabled = await o.backend.readEnabled(); readAt = now();
@@ -259,16 +272,14 @@ export function createInjectionToggle(o: { backend: Backend; keyName: string; si
         }
         return { ok: false, state: state(), error: message };
       }
-    }),
-    startup: () => api.set(true, 'start-up'),
-    dispose: clearRearm,
-  };
+    });
+  }
   return api;
 }
 
 /**
- * On SIGTERM/SIGINT (owner Q3: a stopped lab must not leave the guardrail off): when the last read-back is off or unknown, or a re-arm is
- * pending, write it on once, bounded by `deadlineMs`, log the outcome, then call `exit`. A key that reads on with nothing pending is not touched.
+ * On SIGTERM/SIGINT (owner Q3: a stopped lab must not leave the guardrail off): when the last read-back is off or unknown, a re-arm is
+ * pending, or an off is still queued or in flight, write it on once, bounded by `deadlineMs`, log the outcome, then call `exit`. A key that reads on with nothing pending is not touched.
  */
 export async function rearmOnShutdown(
   toggle: InjectionToggle | null,
@@ -277,7 +288,8 @@ export async function rearmOnShutdown(
 ): Promise<'nothing to do' | 'on' | 'failed' | 'deadline'> {
   const log = o.log ?? (line => console.log(line));
   const s = toggle?.state();
-  if (!toggle || !s || (s.enabled === true && s.rearmAt === null)) { exit(); return 'nothing to do'; }
+  // An off still queued or in flight counts as maybe off: its PUT may land after this read-back, so the re-arm is queued behind it.
+  if (!toggle || !s || (s.enabled === true && s.rearmAt === null && !toggle.offPending())) { exit(); return 'nothing to do'; }
   const deadlineMs = o.deadlineMs ?? SHUTDOWN_REARM_MS;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<'deadline'>(resolve => { timer = setTimeout(() => resolve('deadline'), deadlineMs); });

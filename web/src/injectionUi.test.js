@@ -247,6 +247,30 @@ describe("the toggle shows failures and never retries", () => {
     expect($("inj-count").textContent).toBe("");
   });
 
+  test("an unknown state with a re-arm pending keeps reading the key after the deadline and shows ON once the server's re-arm turned it on", async () => {
+    let reads = 0;
+    const unknown = state({ simulated: false, enabled: null, rearmAt: "x", rearmInMs: 0, lastError: { at: "t", during: "re-arm", message: "timeout" } });
+    load({ mode: "real", routes: { info: () => json(200, info({ mode: "real" })), toggleGet: () => { reads += 1; return json(200, { ok: true, state: reads === 1 ? unknown : state({ simulated: false }) }); } } });
+    await settle();
+    expect($("inj-state").dataset.state).toBe("unknown");
+    expect($("inj-state").textContent).not.toMatch(/not read yet/);   // it was read; the read-back is unknown
+    expect($("inj-err").textContent).toBe("Re-arm failed: timeout. The key could not be read back, so its state is unknown.");
+    await new Promise((r) => setTimeout(r, 1700)); await settle();
+    expect(reads).toBe(2);
+    expect($("inj-state").dataset.state).toBe("on");
+    expect($("inj-count").textContent).toBe("");
+  });
+
+  test("a flip refused while a run is in progress shows the server's message once, with one full stop", async () => {
+    load({ mode: "real", routes: {
+      info: () => json(200, info({ mode: "real" })), toggleGet: () => json(200, { ok: true, state: state({ simulated: false }) }),
+      togglePost: () => json(409, { error: "run_in_progress", message: "An injection run is in progress. Wait for it to end, then switch the guardrail." }),
+    } });
+    await settle(); $("inj-toggle-btn").click(); await settle();
+    expect($("inj-err").textContent).toBe("The change failed: HTTP 409 An injection run is in progress. Wait for it to end, then switch the guardrail.");
+    expect($("inj-state").dataset.state).toBe("on");
+  });
+
   test("a read failure is never called 'the last change'", async () => {
     load({ mode: "real", routes: { info: () => json(200, info({ mode: "real" })), toggleGet: () => json(200, { ok: true, state: state({ simulated: false, lastError: { at: "t", during: "read", message: "reading the key returned HTTP 503" } }) }) } });
     await settle();
