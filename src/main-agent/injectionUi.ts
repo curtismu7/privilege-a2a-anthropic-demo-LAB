@@ -40,7 +40,7 @@ export const INJECTION_CSS = `
 `;
 
 export const INJECTION_HTML = `<details class="inj" id="inj" aria-labelledby="inj-h" data-run-ready="no" data-toggle-ready="no" data-guardrail="unknown">
-<summary class="inj-head"><h3 id="inj-h">Injection: through, then blocked</h3></summary>
+<summary class="inj-head"><h3 id="inj-h">Injection: through, then blocked</h3><span id="inj-sum" role="status"></span></summary>
 <div class="inj-body"><span class="inj-mode" id="inj-mode">Reading the setup…</span>
 <div class="inj-actions"><button type="button" class="primary" id="inj-run" disabled>Run: through, then blocked</button><button type="button" id="inj-once" disabled>Run once on the guarded key</button></div>
 <p class="inj-reason" id="inj-reason" hidden></p>
@@ -52,7 +52,7 @@ export const INJECTION_HTML = `<details class="inj" id="inj" aria-labelledby="in
 const SCRIPT_BODY = String.raw`(function(){
 var PAYLOAD=__PAYLOAD__;
 var $=function(id){return document.getElementById(id)};
-var info=null,tstate=null,flipping=false,runs=0,active=0,deadline=0,countTimer=null,refreshTimer=null,infoSeq=0,toggleSeq=0,fetchErr='';
+var info=null,tstate=null,alerted='',flipping=false,runs=0,active=0,deadline=0,countTimer=null,refreshTimer=null,infoSeq=0,toggleSeq=0,fetchErr='';
 function mode(){return window.__uiMode&&window.__uiMode()==='real'?'real':'mock'}
 function busy(){return runs>0||active>0||(typeof inflight!=='undefined'&&!!inflight)}
 function runReason(){if(!info)return 'Reading the setup…';if(mode()==='mock')return '';return info.scenario.realAvailable?'':'Real needs '+info.scenario.needs.join(', ')+' in this lab’s .env. Switch to Mock to see it simulated.'}
@@ -82,7 +82,11 @@ function render(){
   var e=$('inj-err'),le=tstate&&tstate.lastError,msg=fetchErr||(le?(le.during==='read'?'Reading the key failed: '+le.message:stop((le.during==='re-arm'?'Re-arm failed: ':'The last change failed ('+le.during+'): ')+le.message)+(w===null?' The key could not be read back, so its state is unknown.':' The state above is what the key reads now.')):'');
   e.hidden=!msg||!!tr;e.textContent=msg;
   tick();
-  if(sec.dataset.guardrail==='off'||!$('inj-err').hidden)sec.open=true;
+  /* Open it when it turns OFF or an error appears, once: after that the person's choice stands, and the closed line still says OFF. */
+  var alarm=(sec.dataset.guardrail==='off'?'off':'')+($('inj-err').hidden?'':'err');
+  if(alarm&&alarm!==alerted)sec.open=true;
+  alerted=alarm;
+  $('inj-sum').textContent=sec.dataset.guardrail==='off'?'▲ Guardrail OFF':alarm?'▲ Error':'';
 }
 function tick(){
   clearTimeout(countTimer);countTimer=null;var c=$('inj-count');
@@ -109,7 +113,7 @@ function refreshToggle(keepErr){
 }
 function loadInfo(){
   var seq=++infoSeq;
-  return fetch('/api/injection',{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(function(j){if(seq!==infoSeq)return;info=j;fetchErr='';render();return refreshToggle()}).catch(function(err){if(seq!==infoSeq)return;info=null;$('inj-mode').textContent='The injection demo could not read its setup: '+err.message;render()});
+  return fetch('/api/injection',{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(function(j){if(seq!==infoSeq)return;info=j;fetchErr='';render();return refreshToggle()}).catch(function(err){if(seq!==infoSeq)return;info=null;$('inj-mode').textContent='The injection demo could not read its setup: '+err.message;render();$('inj').open=true});
 }
 function flip(){
   if(flipping||busy()||toggleReason()||!info)return;

@@ -325,3 +325,29 @@ describe("one run at a time", () => {
     expect($("inj-toggle-btn").disabled).toBe(false);
   });
 });
+
+describe("the closed panel: never hides what matters, never fights the person", () => {
+  test("OFF opens it once and is named on the closed line; closing it sticks through later renders", async () => {
+    load({ routes: { info: () => json(200, info({ st: state({ enabled: false }) })), toggleGet: () => json(200, { ok: true, state: state({ enabled: false }) }) } });
+    await settle();
+    expect($("inj").open).toBe(true);
+    $("inj").open = false;
+    win.dispatchEvent(new win.CustomEvent("paad:run-start")); win.dispatchEvent(new win.CustomEvent("paad:run-end", { detail: { ok: true } })); await settle();
+    expect($("inj").open).toBe(false);
+    expect($("inj").querySelector("summary").textContent).toMatch(/Guardrail OFF/);
+  });
+
+  test("a guardrail that is on leaves it closed", async () => {
+    load({ routes: { info: () => json(200, info()), toggleGet: () => json(200, { ok: true, state: state() }) } });
+    await settle();
+    expect($("inj").open).toBe(false);
+    expect($("inj-sum").textContent).toBe("");
+  });
+
+  test("a setup that cannot be read opens it, so the reason is on screen", async () => {
+    load({ routes: { info: () => json(500, {}), toggleGet: () => json(500, {}) } });
+    await settle();
+    expect($("inj").open).toBe(true);
+    expect($("inj-mode").textContent).toMatch(/could not read its setup/);
+  });
+});
