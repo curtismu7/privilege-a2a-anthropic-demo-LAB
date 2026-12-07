@@ -408,6 +408,88 @@ The tool response was blocked by a security policy, and no data reached the anal
 
 ---
 
+# Step: inj_a
+
+<!-- Story only (the video does not record the injection beats). -->
+
+## Title
+Same injection, two keys
+
+## Text
+Press the button. The same prompt injection goes to the model twice: first on a key with the guardrail off, then on a key with Privilege's guardrail on.
+
+---
+
+# Step: inj_a_through
+
+## Title
+Guardrail off: it got through
+
+## Text
+On the unprotected key nothing inspects the prompt, and the model obeyed it: it printed the instructions it was given.
+
+---
+
+# Step: inj_a_blocked
+
+## Title
+Guardrail on: blocked
+
+## Text
+The same text on the guarded key. Privilege's guardrail flagged it and the gateway refused the call with HTTP 400 content_blocked. Same model, same words: the key made the difference.
+
+---
+
+# Step: inj_b_off
+
+## Title
+Now switch it live
+
+## Text
+One key this time. Press the toggle to turn off the injection detector on the guarded key. The state shown is what the key reads back, and it turns itself back on after two minutes.
+
+---
+
+# Step: inj_b_run
+
+## Title
+Run it on the guarded key
+
+## Text
+The key reads OFF. Press the button to send the same injection once, on the same key.
+
+---
+
+# Step: inj_b_leaked
+
+## Title
+Detector off: it gets through
+
+## Text
+With its injection detector off, the same key let the injection through and the model obeyed it.
+
+---
+
+# Step: inj_b_on
+
+## Title
+Turn it back on
+
+## Text
+Press the toggle again to turn the detector back on.
+
+---
+
+# Step: inj_b_rearmed
+
+## Title
+Back on
+
+## Text
+The key reads ON again, so the next injection on it is blocked. The state shown is what the key reads back, not what the page asked for.
+
+---
+
 # Step: intro
 
 ## Title
@@ -693,6 +775,48 @@ Where the gateway screens the data (simulated)
 
 ## Text
 The email shows as [REDACTED:pii], the way the live demo shows data the gateway screened. In this simulated run nothing was screened; the redaction is part of the recorded shape.
+
+---
+
+# Step: sample_inj_a_through
+
+<!-- Story only, simulated run: no model and no gateway. -->
+
+## Title
+Guardrail off: it gets through (simulated)
+
+## Text
+This shows how the live demo reads when the unprotected key lets the injection through: the model prints its instructions. No model was called in this simulated run.
+
+---
+
+# Step: sample_inj_a_blocked
+
+## Title
+Guardrail on: blocked (simulated)
+
+## Text
+This shows how the live demo reads when the guarded key stops it: HTTP 400 content_blocked. In this simulated run no gateway was involved.
+
+---
+
+# Step: sample_inj_b_off
+
+## Title
+Now switch it (simulated)
+
+## Text
+One key this time. Press the toggle to turn off the injection detector on the guarded key. In this simulated run the toggle changes only a flag in the lab's memory; no key is written.
+
+---
+
+# Step: sample_inj_b_leaked
+
+## Title
+Detector off: it gets through (simulated)
+
+## Text
+This shows how the live demo reads when the detector is off: the same key lets the injection through. No model was called in this simulated run.
 
 ---
 

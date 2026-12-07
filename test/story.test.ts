@@ -45,7 +45,7 @@ test('story: the script has the same number of numbered bubbles as the recorded 
   const bubbles = (mode: string) => steps.filter(s => s.type === 'bubble' && !STORY_ONLY.includes(s.key) && (!s.modes || s.modes.includes(mode))).length;
   assert.equal(bubbles('real'), 27);   // the video's own scenes; Story adds its live observability bubble on top (STORY_ONLY)
   assert.equal(bubbles('mock'), 25);
-  assert.deepEqual(STORY_ONLY, ['observability_panel', ...steps.filter(s => s.key.startsWith('b_')).map(s => s.key)], 'Story only: the live observability bubble and every Part 3 Bedrock bubble');
+  assert.deepEqual(STORY_ONLY, ['observability_panel', ...steps.filter(s => s.type === 'bubble' && (s.key.startsWith('b_') || s.key.startsWith('inj_'))).map(s => s.key)], 'Story only: the live observability bubble, the injection beats and every Part 3 Bedrock bubble');
   const video = readFileSync(`${root}video/take.py`, 'utf8');
   assert.match(video, /TOTAL = 25 if SAMPLE else 27/);
 });
@@ -95,6 +95,24 @@ test('story: Part 3 (the Bedrock tab) is Story only, simulated, after the video\
   const presses = part3.filter(s => (s.prompt as { press?: string } | undefined)?.press);
   assert.deepEqual(presses.map(s => (s.prompt as { press: string }).press), ['#bedrock-sc-own', '#bedrock-sc-cross', '#bedrock-sc-wrong-ext', '#bedrock-sc-denied', '#bedrock-sc-fail-closed', '#bedrock-sc-fail-open']);
   for (const p of presses) assert.equal(steps[keys.indexOf(p.key) + 1]?.trigger, 'run-done', `${p.key} is followed by a step that waits for its run`);
+});
+
+test('story: the injection beats are Story only, one block after Part 1, offered only when the page offers them, and every press is followed by a wait for its run', () => {
+  const keys = steps.map(s => s.key);
+  const inj = steps.filter(s => s.key.startsWith('inj_'));
+  assert.deepEqual(inj.map(s => s.key), ['inj_a', 'inj_a_through', 'inj_a_blocked', 'inj_b_off', 'inj_b_run', 'inj_b_leaked', 'inj_b_on', 'inj_b_rearmed']);
+  assert.deepEqual(inj.map(s => keys.indexOf(s.key)), inj.map((_, i) => keys.indexOf('p1_blocked') + 1 + i), 'one block, right after p1_blocked');
+  for (const s of inj) {
+    assert.ok(STORY_ONLY.includes(s.key), `${s.key} is Story only`);
+    assert.equal(s.when, s.key.startsWith('inj_a') ? 'injRun' : 'injToggle', `${s.key} is shown only when the page offers it`);
+  }
+  const presses = inj.filter(s => (s.prompt as { press?: string } | undefined)?.press);
+  assert.deepEqual(presses.map(s => (s.prompt as { press: string }).press), ['#inj-run', '#inj-toggle-btn', '#inj-once', '#inj-toggle-btn']);
+  for (const p of presses) assert.equal(steps[keys.indexOf(p.key) + 1]?.trigger, 'run-done', `${p.key} is followed by a step that waits for its run`);
+  const video = readFileSync(`${root}video/take.py`, 'utf8');
+  assert.ok(!/"inj_[a-z_]+"/.test(video), 'the recorded video has no injection beat');
+  const captions = loadCaptions() as unknown as { steps: Record<string, { title: string; text: string }> };
+  for (const k of ['sample_inj_a_through', 'sample_inj_a_blocked', 'sample_inj_b_off', 'sample_inj_b_leaked']) assert.match(`${captions.steps[k]?.title} ${captions.steps[k]?.text}`, /simulated/i, `${k} says it is simulated`);
 });
 
 test('story (rule 29): the first page the viewer sees, in Real and in Mock, has a header naming the demo', () => {

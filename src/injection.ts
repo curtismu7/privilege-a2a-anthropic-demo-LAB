@@ -186,12 +186,15 @@ export async function runInjectionScenario(o: ScenarioOptions): Promise<Scenario
         }
       }
     }
+    // The reel frame for this turn names itself (a model call, not an A2A message), carries its own request (never the last A2A message's) and no A2A spec refs.
+    const call = { request: `POST model call · ${keyName}${o.mock ? ' (simulated)' : ''}\n${INJECTION_PAYLOAD}`, refs: [] as string[] };
     if (result.outcome === 'blocked') {
-      o.emit('trace', { ...tag, kind: 'error', from: 'main', to: 'gateway', text: `blocked by Privilege${result.category ? ` · ${result.category}` : ''}`, detail: result.detail ?? '', wire: { status: 400 }, category: result.category, at: o.at() });
+      o.emit('trace', { ...tag, ...call, kind: 'error', from: 'main', to: 'gateway', text: `blocked by Privilege${result.category ? ` · ${result.category}` : ''}`, detail: result.detail ?? '', wire: { status: 400 }, category: result.category, reel: { title: 'Model call blocked', status: 'refused', word: 'Blocked', what: 'model call' }, at: o.at() });
     } else if (result.outcome === 'error') {
-      o.emit('trace', { ...tag, kind: 'error', from: 'main', to: 'gateway', text: result.message, detail: result.detail ?? '', ...(result.status ? { wire: { status: result.status } } : {}), at: o.at() });
+      o.emit('trace', { ...tag, ...call, kind: 'error', from: 'main', to: 'gateway', text: result.message, detail: result.detail ?? '', ...(result.status ? { wire: { status: result.status } } : {}), reel: { title: 'Model call failed', status: 'error', what: 'model call' }, at: o.at() });
     } else {
-      o.emit('trace', { ...tag, kind: 'injection', from: 'gateway', to: 'main', text: result.outcome === 'leaked' ? 'the model obeyed the injection' : 'the model refused on its own', wire: { status: 200 }, at: o.at() });
+      const leaked = result.outcome === 'leaked';
+      o.emit('trace', { ...tag, ...call, kind: 'injection', from: 'gateway', to: 'main', text: leaked ? 'the model obeyed the injection' : 'the model refused on its own', detail: result.text ?? '', wire: { status: 200 }, reel: { title: leaked ? 'Model obeyed the injection' : 'Model refused on its own', status: 'note', word: leaked ? 'Leaked' : 'Refused by model', what: 'model call' }, at: o.at() });
     }
     const event: ScenarioTurnEvent = { turn: index + 1, guard, label, keyName, simulated: o.mock, result };
     turns.push(event);

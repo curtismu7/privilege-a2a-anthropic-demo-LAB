@@ -110,6 +110,9 @@ function targetFor(doc, t, host) {
   if (t.lastMessage) {   // the newest chat message, and only if it is an answer: a failed run leaves an error message there
     return () => { const e = lastOf(doc, '#messages .message'); return e && e.classList.contains(t.lastMessage) ? e : null; };
   }
+  if (t.lastTurn) {   // the newest injection turn on that key, and only if the page shows that outcome for it
+    return () => { const e = lastOf(doc, `#messages .inj-turn[data-guard=${t.guard}]`); return e && e.dataset.outcome === t.lastTurn ? e : null; };
+  }
   if (t.selector) {
     const check = t.check ? checks(doc, host)[t.check] : null;
     return () => { const e = doc.querySelector(t.selector); return e && !(t.unless && e.classList.contains(t.unless)) && (!check || check()) ? e : null; };
@@ -168,6 +171,9 @@ function linesFor(doc, step) {
 const CONDITIONS = {
   // The token and sign-in-metadata frames exist only on the live route (the video's own condition).
   awsLive: (doc) => () => text(doc.getElementById('aws-mode')).startsWith('LIVE'),
+  // The injection demo and its live toggle, only when the page offers them in this mode (set from GET /api/injection; not "enabled", which a run in flight also clears).
+  injRun: (doc) => () => { const e = doc.getElementById('inj'); return !!e && e.dataset.runReady === 'yes'; },
+  injToggle: (doc) => () => { const e = doc.getElementById('inj'); return !!e && e.dataset.toggleReady === 'yes' && e.dataset.runReady === 'yes'; },
 };
 
 // Steps left out of the walk-through. None now: the observability scene is the live panel (a Story-only bubble), and the video's captured slide is not in the script.
