@@ -17,7 +17,7 @@ test('desktop bounds its own scrolling grid tracks instead of growing under the 
   assert.match(page, /#tracePane\{display:flex;flex-direction:column;min-width:0;min-height:0;border-left:1px solid var\(--border\)/);
   assert.match(page, /#trace\{display:flex;flex-direction:column;/, 'trace evidence keeps its natural height rather than becoming another inner scroller');
   assert.match(page, /@media\(min-width:851px\)\{[^@]*#panel-review\{flex:none;grid-template-rows:auto auto\}/, 'whether the log dock is open or closed, full-height desktop trace flows below it rather than painting over it');
-  assert.match(page, /@media\(min-width:851px\)\{[^@]*#chat\{height:calc\(100vh - 14rem\)\}/, 'only the desktop chat column remains viewport-bounded while the trace keeps its natural height');
+  assert.match(page, /@media\(min-width:851px\)\{[^@]*#chat\{height:calc\(100vh - 14rem\);overflow-y:auto\}/, 'the viewport-bounded desktop chat scrolls its own small-screen overflow, never over the log dock');
   assert.ok(!/#trace\{[^}]*(?:max-height|overflow:auto|overflow:hidden)/.test(page), 'no cap or inner scroll on trace evidence');
   assert.match(page, /\.run-obs-wrap\[open\] \.run-obs-body\{max-height:min\(40vh,28rem\);overflow:auto\}/, 'the lab-owned log mount scrolls its own overflow instead of the replaced details element');
 });

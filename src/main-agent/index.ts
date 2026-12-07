@@ -153,6 +153,7 @@ app.post('/api/mode', (req: Request, res: Response) => {
 interface ChatRequestBody { message?: unknown; sessionId?: unknown; vertical?: unknown; agentName?: unknown; specialistName?: unknown; tools?: unknown; subtaskHint?: unknown; mode?: unknown; guard?: unknown }
 const conversations = new Map<string, Anthropic.MessageParam[]>();
 app.post('/chat/reset', (req: Request, res: Response) => {
+  if (!bffAuthorized(req, res)) return;
   const body = (req.body ?? {}) as { sessionId?: unknown };
   const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
   if (!sessionId || sessionId.length > 128) {

@@ -29,7 +29,9 @@ No vendored edits, Real provider changes, injection toggle/key changes, new depe
 ## 2026-12-07 exact-head review: two additional regressions
 
 1. With the observability drawer closed, a tall desktop trace must flow below the drawer, never paint over it. Only the chat transcript is height-bounded; the trace remains uncapped without an inner scroller. Browser geometry checks both closed and open drawers after several synthetic runs.
-2. Injection runs set the shared verdict to in progress, success or failure, including an SSE `error` frame. Aborted Reset leaves the Ready verdict. Test the rendered injection script with loopback Responses and all existing event emissions; do not alter injection requests, key settings or re-arm.
+2. Injection runs set the shared verdict to in progress, success or failure, including an SSE `error` frame, a turn whose `result.outcome` is `error`, or a stream with no turns. Blocked, leaked and model-refused turns remain completed outcomes. Aborted Reset leaves the Ready verdict. Test the rendered injection script with loopback Responses and all existing event emissions; do not alter injection requests, key settings or re-arm.
+3. At 1280×720 and large text, the bounded desktop chat scrolls its own overflow above the observability dock in closed and open states. Trace remains uncapped; phone stays in document flow.
+4. `/chat/reset` has the same configured BFF-secret check as `/chat`; a rejected call cannot delete history. With no configured secret, Mock reset remains available.
 
 ## Conflict recorded
 
