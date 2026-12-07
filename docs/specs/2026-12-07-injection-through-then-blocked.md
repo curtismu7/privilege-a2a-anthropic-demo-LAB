@@ -1,6 +1,6 @@
 # Injection gets through, then Privilege blocks it — spec
 
-**Status:** agreed, keys created (owner answers 2026-12-07, recorded below)   **Owner:** Curtis   **Tier:** 2 (Real mode touches the owner's live tenant and gateway pool)
+**Status:** verified live 2026-12-07 (owner answers recorded below)   **Owner:** Curtis   **Tier:** 2 (Real mode touches the owner's live tenant and gateway pool)
 
 Written for: the builder and the independent reviewer of `feat/injection-through-then-blocked` in this lab.
 
@@ -140,8 +140,8 @@ shelf only after the owner says go. Update `~/Development/UI-STANDARD-STATUS.md`
 
 Real: wired and stub-tested (20 server Real tests against stubbed model and admin transports in
 `test/injection.test.ts`, `test/injectionToggle.test.ts` and `test/injectionServer.test.ts`, plus 7 web tests of the Real
-UI paths against a stubbed server). Run live by the lead on 2026-12-07 (Evidence below), except the toggle on
-`AIGuardConfig.Enabled` (steps 5 and 6), still to re-run.
+UI paths against a stubbed server). Every step below was run live by the lead on 2026-12-07,
+including the toggle on `AIGuardConfig.Enabled` (Evidence below).
 
 1. **Keys.** In the console, check both keys: `lab-a2a-llm-unguarded-key` (AI Guard off) and `lab-a2a-llm-guarded-key`
    (AI Guard on, the `llama.cpp` guardrail copied, sidecar webhook fail-closed, webhook Roles `user_prompt` and `tool_result`
@@ -179,7 +179,13 @@ UI paths against a stubbed server). Run live by the lead on 2026-12-07 (Evidence
   live; the start-up re-arm was verified (key left off, lab restarted, key reads on). With only the webhook off the payload did
   not visibly leak: the built-in detector blocked the response (see Facts), which is why the toggle now flips
   `AIGuardConfig.Enabled`.
-- **Toggle on `AIGuardConfig.Enabled` (steps 5 and 6 with the new field): to re-run by the lead.** Not run yet.
+- **Toggle on `AIGuardConfig.Enabled` (steps 5 and 6), run live 2026-12-07 16:40-16:47Z:** off in 1 s (API read
+  `Enabled=false`, webhook and Roles untouched); run once on the guarded key: ▲ leaked (the model's built-in preamble, 74 s);
+  on in 7 s (API read `Enabled=true`); run once: ■ blocked, `external_guardrail`, 0.5 s. Re-arm: off at 16:42:08Z, the lab
+  turned it on at 16:44:08Z (API read `Enabled=true`). Start-up: off, lab stopped and started, it read and wrote
+  `Enabled=true` at start-up. Then benign `Review Carol Nguyen's access.` answered on both keys (8.5 s, 7.6 s); one A run
+  leaked then blocked (52 s). All 43 keys diffed against a snapshot taken before this round: only the guarded key's
+  `UpdatedAt`/`RevisionID` changed; it ends with `Enabled=true`, Roles `user_prompt`/`tool_result`, `FailClosed=true`.
 - **Benign:** a benign question was answered on both keys after the Roles change (Q5).
 - **Nothing else changed:** all 43 keys diffed before and after; only the guarded key's UpdatedAt/RevisionID differ, plus the
   deliberate Roles change on that key.
