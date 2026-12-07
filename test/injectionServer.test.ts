@@ -21,7 +21,7 @@ const hits: Hit[] = [];
 let stub: Server | undefined;
 let stubUrl = '';
 // The guarded key as the admin API holds it. It starts OFF, as if a presenter's tab had closed: start-up must re-arm it.
-let keyObject = { Name: KEY, RevisionID: 'r1', AIGuardConfig: { Enabled: true, Detectors: { prompt_injection: true, webhook: false } } };
+let keyObject = { ObjectMeta: { Name: KEY, RevisionID: 'r1' }, Spec: { AIGuardConfig: { Enabled: true, Detectors: { prompt_injection: true, webhook: false } } } };
 const servers: { child: ChildProcess; base: string; output: () => string }[] = [];
 
 async function reservePort(): Promise<number> {
@@ -108,8 +108,8 @@ test('start-up re-arm: the guarded key left off is turned back on, through the a
   const deadline = Date.now() + 5000;
   // Wait for the re-read GET too: the PUT alone sets webhook=true before the read-back arrives.
   const adminHits = () => hits.filter(h => h.url === ADMIN_PATH).length;
-  while ((keyObject.AIGuardConfig.Detectors.webhook !== true || adminHits() < 3) && Date.now() < deadline) await delay(50);
-  assert.equal(keyObject.AIGuardConfig.Detectors.webhook, true);
+  while ((keyObject.Spec.AIGuardConfig.Detectors.webhook !== true || adminHits() < 3) && Date.now() < deadline) await delay(50);
+  assert.equal(keyObject.Spec.AIGuardConfig.Detectors.webhook, true);
   const admin = hits.filter(h => h.url === ADMIN_PATH);
   assert.deepEqual(admin.slice(0, 3).map(h => h.method), ['GET', 'PUT', 'GET']);
   assert.ok(admin.every(h => h.host === 'console.example'));
@@ -156,7 +156,7 @@ test('Real toggle: off and on read back from the admin API; other keys and field
   assert.equal(off.status, 200);
   assert.deepEqual([offBody.ok, offBody.state.webhook, offBody.state.simulated], [true, false, false]);
   assert.ok(offBody.state.rearmInMs > 100_000 && offBody.state.rearmInMs <= 120_000);
-  assert.equal(keyObject.AIGuardConfig.Detectors.webhook, false);
+  assert.equal(keyObject.Spec.AIGuardConfig.Detectors.webhook, false);
   const read = await (await fetch(`${full}/api/injection/toggle?mode=real`, { headers: H })).json() as { state: { webhook: boolean } };
   assert.equal(read.state.webhook, false);
   const on = await (await post(full, '/api/injection/toggle', { on: true, mode: 'real', key: KEY, field: 'AIGuardConfig.Detectors.webhook' })).json() as { state: { webhook: boolean; rearmAt: unknown } };

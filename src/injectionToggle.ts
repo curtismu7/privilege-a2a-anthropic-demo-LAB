@@ -124,7 +124,8 @@ function failure(what: string, response: AdminResponse): Error {
 }
 
 function detectorsOf(object: unknown): Record<string, unknown> {
-  const guard = (object as { AIGuardConfig?: { Detectors?: unknown } } | null)?.AIGuardConfig;
+  // The admin API returns { ObjectMeta: { Name }, Spec: { AIGuardConfig } }.
+  const guard = (object as { Spec?: { AIGuardConfig?: { Detectors?: unknown } } } | null)?.Spec?.AIGuardConfig;
   const detectors = guard?.Detectors;
   if (!detectors || typeof detectors !== 'object' || typeof (detectors as { webhook?: unknown }).webhook !== 'boolean') {
     throw new Error(`the key has no boolean ${TOGGLE_FIELD}; nothing was written`);
@@ -139,9 +140,8 @@ export function realBackend(settings: ToggleSettings, transport: AdminTransport 
     const response = await transport('GET', path);
     if (response.status !== 200) throw failure('reading the key', response);
     const object = JSON.parse(response.body) as unknown;
-    const name = (object as { Name?: unknown; name?: unknown } | null);
-    const objectName = name?.Name ?? name?.name;
-    if (objectName !== undefined && objectName !== settings.keyName) throw new Error('the admin API returned a different key; nothing was written');
+    const objectName = (object as { ObjectMeta?: { Name?: unknown } } | null)?.ObjectMeta?.Name;
+    if (objectName !== settings.keyName) throw new Error('the admin API returned a different key; nothing was written');
     return object;
   };
   return {

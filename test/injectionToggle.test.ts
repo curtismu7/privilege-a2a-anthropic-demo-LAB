@@ -16,8 +16,11 @@ const PATH = `/api/tenant-example/v1/agentaccesskeys/default/${KEY}`;
 
 function keyObject(webhook: boolean) {
   return {
-    Name: KEY, RevisionID: 'r1', Scopes: ['llm'], AllowedModels: ['llama.cpp'],
-    AIGuardConfig: { Enabled: true, Detectors: { pii: true, prompt_injection: true, webhook }, Webhook: { URL: 'http://localhost:8086/inspect', TimeoutMs: 5000, FailClosed: true } },
+    ObjectMeta: { Name: KEY, Namespace: 'default', RevisionID: 'r1' },
+    Spec: {
+      Scopes: { Elems: ['llm'] }, AllowedModels: { Elems: ['llama.cpp'] },
+      AIGuardConfig: { Enabled: true, Detectors: { pii: true, prompt_injection: true, webhook }, Webhook: { URL: 'http://localhost:8086/inspect', TimeoutMS: 5000, FailClosed: true, Roles: ['user_prompt', 'tool_result'] } },
+    },
   };
 }
 
@@ -69,7 +72,7 @@ test('Real flip: GET-modify-PUT of the whole object, only the webhook changes, t
   assert.equal(result.state.webhook, false);
   assert.equal(result.state.simulated, false);
   assert.deepEqual(admin.calls.map(c => `${c.method} ${c.path}`), [`GET ${PATH}`, `PUT ${PATH}`, `GET ${PATH}`]);
-  const expected = keyObject(true); expected.AIGuardConfig.Detectors.webhook = false;
+  const expected = keyObject(true); expected.Spec.AIGuardConfig.Detectors.webhook = false;
   assert.deepEqual(admin.calls[1]?.body, expected);
   assert.ok(result.state.rearmInMs !== null && result.state.rearmInMs > 0);
   toggle.dispose();
@@ -106,7 +109,7 @@ test('write failure: shown with its status, the key re-read, no retry', async ()
 
 test('a key without a boolean webhook detector is never written', async () => {
   const admin = stubAdmin(true);
-  const transport: AdminTransport = async (method, path, body) => (method === 'GET' ? { status: 200, body: JSON.stringify({ Name: KEY, AIGuardConfig: { Enabled: false } }) } : admin.transport(method, path, body));
+  const transport: AdminTransport = async (method, path, body) => (method === 'GET' ? { status: 200, body: JSON.stringify({ ObjectMeta: { Name: KEY }, Spec: { AIGuardConfig: { Enabled: false } } }) } : admin.transport(method, path, body));
   const toggle = createInjectionToggle({ backend: realBackend(toggleSettings(ENV), transport), keyName: KEY, simulated: false, log: quiet });
   const result = await toggle.set(false);
   assert.equal(result.ok, false);
@@ -120,7 +123,7 @@ test('flips are serialized: concurrent presenters never interleave GET-modify-PU
   const [a, b] = await Promise.all([toggle.set(false), toggle.set(true)]);
   assert.equal(a.ok && b.ok, true);
   assert.deepEqual(admin.calls.map(c => c.method), ['GET', 'PUT', 'GET', 'GET', 'PUT', 'GET']);
-  assert.equal(admin.stored().AIGuardConfig.Detectors.webhook, true);
+  assert.equal(admin.stored().Spec.AIGuardConfig.Detectors.webhook, true);
   assert.equal(b.state.rearmAt, null);
 });
 
@@ -130,13 +133,13 @@ test('re-arm: off is turned back on after 120 s; a failed re-arm is shown, not h
     const admin = stubAdmin(true);
     const toggle = realToggle(admin);
     await toggle.set(false);
-    assert.equal(admin.stored().AIGuardConfig.Detectors.webhook, false);
+    assert.equal(admin.stored().Spec.AIGuardConfig.Detectors.webhook, false);
     mock.timers.tick(REARM_MS - 1);
     await new Promise(setImmediate);
-    assert.equal(admin.stored().AIGuardConfig.Detectors.webhook, false);
+    assert.equal(admin.stored().Spec.AIGuardConfig.Detectors.webhook, false);
     mock.timers.tick(1);
     for (let i = 0; i < 10; i += 1) await new Promise(setImmediate);
-    assert.equal(admin.stored().AIGuardConfig.Detectors.webhook, true);
+    assert.equal(admin.stored().Spec.AIGuardConfig.Detectors.webhook, true);
     assert.equal(toggle.state().webhook, true);
     assert.equal(toggle.state().rearmAt, null);
 
@@ -180,7 +183,7 @@ test('re-arm: a timed re-arm that fails arms the next one, so the key is not lef
     // The next re-arm succeeds.
     mock.timers.tick(REARM_MS);
     for (let i = 0; i < 10; i += 1) await new Promise(setImmediate);
-    assert.equal(admin.stored().AIGuardConfig.Detectors.webhook, true);
+    assert.equal(admin.stored().Spec.AIGuardConfig.Detectors.webhook, true);
     assert.equal(toggle.state().webhook, true);
     assert.equal(toggle.state().rearmAt, null);
     toggle.dispose();
@@ -193,7 +196,7 @@ test('start-up re-arm: a key left off is turned on; a key already on is not writ
   const off = stubAdmin(false);
   const r = await realToggle(off).startup();
   assert.equal(r.ok, true);
-  assert.equal(off.stored().AIGuardConfig.Detectors.webhook, true);
+  assert.equal(off.stored().Spec.AIGuardConfig.Detectors.webhook, true);
   assert.deepEqual(off.calls.map(c => c.method), ['GET', 'PUT', 'GET']);
   const on = stubAdmin(true);
   await realToggle(on).startup();
@@ -236,4 +239,19 @@ test('transport: dials the configured URL, with the TLS server name and Host hea
   await adminTransport(toggleSettings(ENV), { https: fakeRequest })('GET', PATH);
   assert.equal(seen[0]?.servername, undefined);
   assert.equal((seen[0]?.headers as Record<string, string>).Host, undefined);
+});
+
+test('Real: the tenant shape is required; a flat object or another key name writes nothing', async () => {
+  for (const wrong of [
+    { Name: KEY, AIGuardConfig: { Detectors: { webhook: true } } },
+    { ObjectMeta: { Name: 'lab-other-key' }, Spec: { AIGuardConfig: { Detectors: { webhook: true } } } },
+  ]) {
+    const writes: string[] = [];
+    const transport: AdminTransport = async (method) => { if (method === 'PUT') writes.push(method); return { status: 200, body: JSON.stringify(wrong) }; };
+    const toggle = createInjectionToggle({ backend: realBackend(toggleSettings(ENV), transport), keyName: KEY, simulated: false, log: quiet });
+    const result = await toggle.set(false);
+    assert.equal(result.ok, false);
+    assert.deepEqual(writes, []);
+    toggle.dispose();
+  }
 });
