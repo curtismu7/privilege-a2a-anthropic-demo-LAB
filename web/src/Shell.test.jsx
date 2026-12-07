@@ -141,6 +141,13 @@ describe("mode, mode modal and shared View controls", () => {
     expect(within(dialog).getByTestId("setup-link").textContent).toMatch(/set up Real/i);
   });
 
+  it("does not claim local A2A hops are gateway-routed in a direct-provider setup", async () => {
+    serve({ info: { source: "real", realAvailable: true } });
+    render(<Shell />);
+    const dialog = await screen.findByTestId("mode-modal");
+    expect(dialog.textContent).toMatch(/A2A hops use their configured routes, either local [/]a2a or through the AI Gateway/);
+  });
+
   it("owns a one-row ShellBar, four nav destinations and the only theme/text controls in the View menu", async () => {
     store.set(THEME_KEY, "dark"); store.set(FONT_KEY, "L"); serve(); render(<Shell />);
     expect(screen.getByTestId("shell-bar").className).toContain("shell-bar--std");

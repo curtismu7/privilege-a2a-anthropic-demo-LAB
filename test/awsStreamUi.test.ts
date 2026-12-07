@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { AWS_TAB_SCRIPT } from '../src/main-agent/awsTab.js';
 import { renderPage } from '../src/main-agent/ui.js';
+import { createHost } from '../web/src/storyWiring.js';
 
 const EMPTY = 'Send a question. Each step appears here, with what was sent and what came back.';
 const wait = () => new Promise(resolve => setTimeout(resolve, 25));
@@ -90,6 +91,29 @@ test('AWS flow stays acting and working while its request is pending, then advan
   await wait();
   assert.deepEqual(state('gateway'), ['ok', 'simulated']);
   assert.deepEqual(state('aws'), ['ok', 'replied']);
+  dom.window.close();
+});
+
+test('the intentional 401 refusal stays red but is a completed run for Story', async () => {
+  const refused = 'event: trace\ndata: {"kind":"error","from":"main agent","to":"aws","text":"Refused (401)","detail":"The key is not allowed","wire":{"status":401},"challenge":{"scheme":"Bearer"}}\n\nevent: error\ndata: {"error":"HTTP 401: The key is not allowed"}\n\n';
+  const { dom, requests } = await load(async url => url === '/aws-agent'
+    ? new Response(refused, { status: 200 })
+    : new Response(JSON.stringify({ awsAgent: { simulated: true } })));
+  const host = createHost({ win: dom.window, doc: dom.window.document, settleMs: 0 });
+  const marker = host.mark();
+  let ended: boolean | undefined;
+  dom.window.addEventListener('paad:run-end', event => { ended = (event as CustomEvent<{ ok: boolean }>).detail.ok; });
+  (dom.window.document.querySelector('#aws-refuse') as HTMLButtonElement).click();
+  assert.deepEqual(await host.waitForRun(marker, 1000), { ok: true });
+  assert.equal(ended, true);
+  assert.match(dom.window.document.querySelector('#aws-answer')!.textContent ?? '', /^HTTP 401/);
+  assert.match(dom.window.document.querySelector('#aws-answer')!.className, /is-error/);
+  assert.equal((dom.window.document.querySelector('#aws-n-aws') as HTMLElement).dataset.state, 'error');
+  assert.equal(dom.window.document.querySelector('#aws-s-aws')!.textContent, 'stopped (HTTP 401)');
+  const question = dom.window.document.querySelector('.aws__prompts button')!.getAttribute('data-q')!;
+  const requestBody = String(requests.find(request => request.url === '/aws-agent')?.init?.body);
+  assert.deepEqual(JSON.parse(requestBody), { message: question, refusal: true });
+  host.dispose();
   dom.window.close();
 });
 

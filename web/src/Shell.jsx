@@ -22,7 +22,7 @@ export const SETUP_URL = "/setup/";
 export const REAL_HINT = `Real needs a model provider: set ANTHROPIC_API_KEY (or a Groq/llama.cpp config) and restart. Mock works offline. How to set up Real: ${SETUP_URL}`;
 export const MODE_LINES = {
   mock: "Simulated on this machine: the agents, A2A handoff, MCP hop, AWS and Bedrock calls. No model call and nothing leaves this machine.",
-  real: "REAL: model calls use the configured provider. Routed calls use your configured AI Gateway; direct-provider configurations do not. A2A hops and injection use the configured AI Gateway route and injection keys.",
+  real: "REAL: model calls use the configured provider. Routed calls use your configured AI Gateway; direct-provider configurations do not. A2A hops use their configured routes, either local /a2a or through the AI Gateway. Injection uses the configured AI Gateway route and injection keys.",
 };
 const withSetupGuide = (line) => <>{line} <a href={SETUP_URL} data-testid="setup-link">How to set up Real</a>.</>;
 const MODAL_LINES = { mock: withSetupGuide(MODE_LINES.mock), real: withSetupGuide(MODE_LINES.real) };

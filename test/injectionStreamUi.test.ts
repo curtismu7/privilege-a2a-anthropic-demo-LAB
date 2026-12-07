@@ -27,7 +27,7 @@ async function load(fetchImpl: (url: string, init?: RequestInit) => Promise<unkn
     var greeting='Hello',hops=[],models={},runReel=null,input=document.getElementById('input'),sessionId='';
     function greet(){} function renderWho(){}
     ${resetSource()}
-    ${INJECTION_SCRIPT.replace('loadInfo();\n})();', "loadInfo();window.__testRefresh=refreshToggle;window.__testTake=take;window.__testState=()=>tstate;\n})();")}
+    ${INJECTION_SCRIPT.replace('loadInfo();\n})();', "loadInfo();window.__testRefresh=refreshToggle;window.__testTake=take;window.__testState=()=>tstate;window.__testFlip=flip;window.__testSeq=()=>toggleSeq;\n})();")}
     window.addEventListener('paad:reset',resetAll);`);
   await new Promise(resolve => setTimeout(resolve, 25));
   return { dom, requests };
@@ -128,6 +128,90 @@ test('a mode change cannot reuse a toggle read from another mode', async () => {
   assert.equal(dom.window.document.querySelector('#inj-state')!.getAttribute('data-state'), 'off');
   assert.doesNotMatch(dom.window.document.querySelector('#inj-state')!.textContent ?? '', /simulated/);
   assert.equal(JSON.parse(String(dom.window.document.querySelector('#inj-toggle-btn')!.getAttribute('data-next-body') ?? '{}')).mode, undefined);
+  dom.window.close();
+});
+
+test('a mode change rejects its old toggle read before the new setup returns', async () => {
+  const reads: Array<{ mode: string; resolve: (response: Response) => void }> = [];
+  const { dom } = await load(url => {
+    if (url.includes('/toggle?mode=')) return new Promise<Response>(resolve => reads.push({ mode: url.split('mode=')[1], resolve }));
+    return new Promise<Response>(() => {});
+  });
+  assert.equal(reads.length, 0);
+  dom.window.eval('__testRefresh()');
+  assert.deepEqual(reads.map(read => read.mode), ['mock']);
+  dom.window.eval("uiMode='real';window.dispatchEvent(new CustomEvent('paad:mode',{detail:{mode:'real'}}))");
+  reads[0].resolve(new Response(JSON.stringify({ state: { enabled: false, simulated: true } })));
+  await wait();
+  assert.equal(dom.window.eval('__testState()'), null);
+  assert.equal(dom.window.document.querySelector('#inj-state')!.getAttribute('data-state'), 'unknown');
+  assert.equal((dom.window.document.querySelector('#inj-toggle-btn') as HTMLButtonElement).disabled, true);
+  dom.window.close();
+});
+
+test('a failed flip cannot reuse an older in-flight read', async () => {
+  const writes: Array<(response: Response) => void> = [];
+  let initialRead: (response: Response) => void = () => {};
+  let reads = 0;
+  let preWrite: (response: Response) => void = () => {};
+  let followup: (response: Response) => void = () => {};
+  const { dom } = await load(async url => {
+    if (url.includes('/toggle?mode=')) {
+      reads += 1;
+      if (reads === 1) return new Promise<Response>(resolve => { initialRead = resolve; });
+      if (reads === 2) return new Promise<Response>(resolve => { preWrite = resolve; });
+      if (reads === 3) return new Promise<Response>(resolve => { followup = resolve; });
+      return new Response(JSON.stringify({ state: { enabled: true, simulated: true } }));
+    }
+    if (url === '/api/injection/toggle') return new Promise<Response>(resolve => writes.push(resolve));
+    return config(url);
+  });
+  initialRead(new Response(JSON.stringify({ state: { enabled: true, simulated: true } })));
+  await wait();
+  const initialState = dom.window.eval('__testState()');
+  assert.equal(dom.window.eval('__testSeq()'), 1);
+  dom.window.eval('void __testFlip()');
+  assert.equal(writes.length, 1);
+  // A setup poll is already in flight when the write fails; it predates that write.
+  dom.window.eval('void __testRefresh()');
+  assert.equal(reads, 2);
+  writes[0](new Response(JSON.stringify({ error: 'stub write failed' }), { status: 503 }));
+  await wait();
+  assert.match(dom.window.document.querySelector('#inj-err')!.textContent ?? '', /The change failed/);
+  assert.equal(reads, 3, 'a single fresh read follows the failed flip, never a retried write');
+  assert.match(dom.window.document.querySelector('#inj-err')!.textContent ?? '', /The change failed/);
+  // The failed write's follow-up is already the current read. A delayed response that predates that write cannot replace its state.
+  preWrite(new Response(JSON.stringify({ enabled: false, simulated: true })));
+  initialRead(new Response(JSON.stringify({ enabled: true, simulated: true })));
+  await wait();
+  assert.match(dom.window.document.querySelector('#inj-err')!.textContent ?? '', /The change failed/);
+  assert.strictEqual(dom.window.eval('__testState()'), initialState, 'neither obsolete read can paint state; the single follow-up still owns the result');
+  assert.equal(dom.window.document.querySelector('#inj-state')!.getAttribute('data-state'), 'on');
+  followup(new Response(JSON.stringify({ state: { enabled: false, simulated: true } })));
+  await wait();
+  assert.equal(dom.window.document.querySelector('#inj-state')!.getAttribute('data-state'), 'off');
+  dom.window.close();
+});
+
+test('a mode change invalidates an already-resolved obsolete read', async () => {
+  const reads: Array<{ mode: string; response: Response }> = [];
+  const { dom } = await load(async url => {
+    if (url.includes('/toggle?mode=')) {
+      const mode = url.split('mode=')[1];
+      const response = new Response(JSON.stringify({ state: { enabled: true, simulated: mode === 'mock' } }));
+      reads.push({ mode, response });
+      return response;
+    }
+    return config(url);
+  });
+  await wait();
+  dom.window.eval("__testRefresh().then(() => { window.__staleReadSettled = true; });window.__staleReadSettled=false;uiMode='real';window.dispatchEvent(new CustomEvent('paad:mode',{detail:{mode:'real'}}))");
+  await wait();
+  assert.equal(dom.window.eval('window.__staleReadSettled'), true);
+  assert.equal(dom.window.eval('__testState()').simulated, false, 'the current Real read owns state, not the already-resolved Mock read');
+  assert.equal(dom.window.document.querySelector('#inj-state')!.getAttribute('data-state'), 'on');
+  assert.equal(dom.window.eval('__testSeq()'), 4);
+  assert.deepEqual(reads.map(read => read.mode), ['mock', 'mock', 'real']);
   dom.window.close();
 });
 

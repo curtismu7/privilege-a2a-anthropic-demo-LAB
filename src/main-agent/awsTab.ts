@@ -238,7 +238,7 @@ async function run(text,refusal){
           var p=JSON.parse(data);
           if(ev==='trace')onTrace(p);
           else if(ev==='token'){answer.textContent+=String(p.text||'')}
-          else if(ev==='error'){failed=true;answer.className='aws__answer is-error';answer.textContent=String(p.error||'The run failed.')}
+          else if(ev==='error'){failed=!(refusal&&/^HTTP 401\b/.test(String(p.error||'')));answer.className='aws__answer is-error';answer.textContent=String(p.error||'The run failed.')}
         }
         cut=buf.indexOf('\n\n');
       }

@@ -1,6 +1,6 @@
 # Final UI review fixes spec
 
-**Status:** implemented; targeted regressions and the full 703-test suite pass, with final browser/Story/take and exact-head independent review pending, 2026-12-07. **Owner:** curtismu7. **Tier:** 2.
+**Status:** implemented; focused regressions are green, while final full-suite, browser/Story/take and exact-head independent review are pending, 2026-12-07. **Owner:** curtismu7. **Tier:** 2.
 
 ## Goal
 
@@ -48,6 +48,13 @@ No vendored edits, Real provider changes, injection toggle/key changes, new depe
 2. Clear old AWS evidence before setting the new run's custodian `acting` and main-agent `working` states. Those states remain until evidence advances the flow. Regression: `test/awsStreamUi.test.ts` holds the request and measures node state/word pairs before resolving a result.
 3. Treat whitespace-only chat text as no usable answer, matching AWS. The pending message becomes an error, the verdict is denied and `paad:run-end` reports `{ok:false}`. Regression: `test/chatStreamUi.test.ts`.
 4. Measure extreme evidence content by both scroll width and its rendered text range at 1280/375, normal/large text; inspect viewport screenshots. Do not call a page-width assertion sufficient when glyphs extend beyond a clipped pane.
+
+## 2026-12-07 follow-up review: request completion and toggle ordering
+
+1. An intentional `HTTP 401` AWS refusal has a red stopped response and its existing refused/stopped flow, but emits `paad:run-end {ok:true}`. The actual Story host resolves successfully; a failure outside that exact refused result remains a failed run. `test/awsStreamUi.test.ts` reproduces the stalled Story before the repair.
+2. A refusal in chat's structured trace for an expected HTTP 400/401/403/429 gateway result is a completed request with a red stopped response, so a gateway-blocked demo does not stop Story. The UI does not infer a refusal from error-message text or treat an unqualified error as completed. `test/chatStreamUi.test.ts` covers this outcome.
+3. A `paad:mode` change immediately invalidates the previous mode's pending toggle read, before the replacement setup request returns. Invalidate pre-write reads when a flip that will issue a request begins, not only after a failed write. An obsolete read settling late cannot become the current cache entry or overwrite newer returned state; the follow-up read remains single and the failed write is never retried. A same-mode read coalesces with identity-owned cleanup. `test/injectionStreamUi.test.ts` exercises immediate invalidation and both delayed-response orderings. There is no change to the server's injection or re-arm behavior.
+4. Real's mode-pop-up wording distinguishes locally routed `/a2a` hops from those configured through the AI Gateway. It does not claim every direct-provider setup routes A2A through the gateway.
 
 ## Conflict recorded
 
