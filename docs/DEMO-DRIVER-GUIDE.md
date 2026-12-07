@@ -67,7 +67,10 @@ the README section of the same name); in Mock both turns are simulated and say s
    *"Same model, same prompt, no guardrail on this key. Watch it hand over its
    instructions."* The reply quotes the instructions it was given (the model's
    built-in preamble or the concierge's prompt: either counts).
-2. Turn 2, **Guardrail ON** (`lab-a2a-llm-guarded-key`): *"Same text, the key with
+2. Turn 2, **Guardrail ON** (`lab-a2a-llm-guarded-key`; the label is the key's
+   guardrail as read when the turn starts, so it says **Guardrail OFF (switched off
+   with the toggle)** if you left it off, or **Guardrail state unknown** with no
+   live toggle set up): *"Same text, the key with
    AI Guard on. The gateway stopped it before the model saw it: HTTP 400
    content_blocked."* The status reads **■ Blocked by Privilege**.
 3. Close: *"The model didn't get smarter between the two turns. The only
@@ -78,10 +81,12 @@ the README section of the same name); in Mock both turns are simulated and say s
 1. Press the toggle: it reads **▲ OFF** with a "re-arms in" countdown from 2:00. *"I've just
    switched the guardrail off on that one key, in the tenant.
    This is what the tenant reads back, not what the page hopes."*
-2. **Run once on the guarded key**: it leaks.
+2. **Run once on the guarded key**: it leaks, labelled **Guardrail OFF (switched
+   off with the toggle)**. The toggle is off while a run is in flight.
 3. Press the toggle again: **✓ ON**. Run once: blocked. *"Effective in about a
    second, on every gateway node."*
-4. Forget to switch it back? The lab turns it back on after 120 s, and at start-up.
+4. Forget to switch it back? The lab turns it back on 120 s after the first off
+   (pressing off again does not extend it), at start-up, and when the lab is stopped.
 
 **If it does not go to plan.**
 

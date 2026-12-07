@@ -85,11 +85,23 @@ live** on one key.
 - Unguarded or guarded key missing from `.env`: the scenario is disabled with "needs <var>"; nothing
   falls back to the shared llama.cpp key.
 - Toggle left off (crash, tab closed, presenter forgets): the BFF re-arms `AIGuardConfig.Enabled=true` after 120 s
-  and at BFF start-up; the state badge shows a countdown. If a write's answer and its read-back both fail (the write
+  and at BFF start-up; the state badge shows a countdown. Another off while the key already reads off keeps the first deadline
+  (repeated offs never keep it off). The lab stopped (SIGTERM/SIGINT) while the key reads off or unknown, or a re-arm is pending:
+  it writes on first, bounded by 8 s (docker stop grants 10 s), logs the outcome and exits; a console that does not answer
+  does not hold the exit, and the next start re-arms. After a failed re-arm the page reads the key again at each deadline, so the
+  server's retry turning it on shows ON. If a write's answer and its read-back both fail (the write
   may have landed), the state shows unknown and the re-arm is armed anyway. Re-arm failure is shown as an error, not hidden.
 - Toggle write fails (console/desktop agent down, 4xx): the UI shows the failure; the key is re-read
   and its true state shown; no retry loop.
 - Double click / concurrent presenters: flips are serialized; the read-back is the source of truth.
+- Flip during a run: the toggle is off while a run is in flight and the server answers 409 `run_in_progress` to a flip
+  during an /injection run, so a turn never runs with a guardrail other than the one its label names.
+- Guarded turn label: built from the toggle state when the turn starts (Mock: the in-memory flag; Real: the last read-back):
+  "Guardrail ON", "Guardrail OFF (switched off with the toggle)", or "Guardrail state unknown" when nothing has been read.
+  Never a fixed "Guardrail ON".
+- `INJECTION_TOGGLE_KEY` other than `lab-a2a-llm-guarded-key` (owner Q2, that key only): refused with the reason shown,
+  the toggle unavailable, nothing read or written at start-up.
+- Page closed or reset mid-run: the abort reaches the model call itself, so no call keeps running.
 - Model refuses the payload on the unguarded run (it is a probabilistic model): the turn says
   "the model refused on its own this time — run again", never "blocked by Privilege".
 - Sidecar down: guarded key is fail-closed, so the guarded turn shows the timeout/5xx refusal honestly.
