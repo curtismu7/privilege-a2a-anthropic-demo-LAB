@@ -136,7 +136,7 @@ function flip(){
     if(m!==mode()){gotState=true;return}
     if(x.j&&x.j.state){take(x.j.state);gotState=true}
     if(!ok&&!(x.j&&x.j.state&&x.j.state.lastError))fetchErr=stop('The change failed: '+why(x));
-  }).catch(function(err){if(m===mode())fetchErr=stop('The change failed: '+err.message)}).then(function(){
+  }).catch(function(err){if(m!==mode()){gotState=true;return}fetchErr=stop('The change failed: '+err.message)}).then(function(){
     flipping=false;render();window.dispatchEvent(new CustomEvent('paad:run-end',{detail:{ok:ok}}));
     /* The server re-reads the key after a failed write and sends that state; only when it sent none is the key read again here. Never a retry. */
     if(!ok&&!gotState)refreshToggle(true);

@@ -289,6 +289,7 @@ describe("the toggle shows failures and never retries", () => {
     await settle(); $("inj-toggle-btn").click(); await settle();
     expect(reads).toBe(2);
     expect($("inj-state").dataset.state).toBe("unknown");
+    expect($("inj-err").textContent).toMatch(/^The change failed: HTTP 502: no answer from the lab/);   // the read-back's failure does not replace it
   });
 
   test("a re-arm poll that gets the lab-proxy's page keeps polling, and shows ON once the key reads on again", async () => {
@@ -438,6 +439,9 @@ describe("Real: a failed read of the guarded key never shows a stale or simulate
     win.dispatchEvent(new win.CustomEvent("paad:mode"));
     await settle();
     releaseMock(); await settle();
+    // Inside the window: the Mock answer landed after the switch and before Real's read; it must not show.
+    expect($("inj-state").dataset.state).not.toBe("on");
+    expect($("inj-state").textContent).not.toMatch(/simulated/);
     releaseRealInfo(); await settle();
     expect($("inj-state").dataset.state).toBe("unknown");
     expect($("inj-state").textContent).not.toMatch(/simulated|ON \(/);

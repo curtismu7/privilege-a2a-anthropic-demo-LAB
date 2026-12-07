@@ -422,7 +422,7 @@ test('the admin timeout allows for a slow console (a 10 s limit cut off a write 
   assert.ok(ADMIN_TIMEOUT_MS >= 30_000 && ADMIN_TIMEOUT_MS < REARM_MS);
 });
 
-test('a key read on, then a failed read: the state is unknown (enabled null), never the last known on; a pending re-arm is kept', async () => {
+test('a key read on, then a failed read: the state is unknown (enabled null), never the last known on', async () => {
   let down = false;
   const transport: AdminTransport = async (method) => {
     if (down) throw new Error('connect ECONNREFUSED 127.0.0.1:8643');
