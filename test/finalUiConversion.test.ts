@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { clearConversation } from '../src/main-agent/conversations.js';
+import { INJECTION_HTML } from '../src/main-agent/injectionUi.js';
 import { renderPage } from '../src/main-agent/ui.js';
 
 const page = renderPage();
@@ -36,6 +37,13 @@ test('the page uses the shared PingSpinner markup rather than an inlined base64 
   assert.match(page, /setAttribute\('data-testid','ping-spinner'\)/);
   assert.match(page, /\/branding\/ping-logo\.png/);
   assert.doesNotMatch(page, /data:image\/png;base64/);
+});
+
+test('one primary button in the standard working view: Send, not the injection alternatives', () => {
+  assert.equal(page.match(/<button[^>]*class="[^"]*primary[^"]*"/g)?.length, 1);
+  assert.match(page, /<button id="send" class="btn primary"/);
+  assert.match(INJECTION_HTML, /<button type="button" id="inj-run"/);
+  assert.doesNotMatch(INJECTION_HTML, /<button[^>]*class="primary"/);
 });
 
 test('teaching text lives in About rather than the default demo view', () => {

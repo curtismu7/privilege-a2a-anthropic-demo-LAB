@@ -444,7 +444,12 @@ app.post('/chat', async (req: Request, res: Response) => {
     startRun(res, 'chat', 'mock');
     let closed = false;
     res.on('close', () => { closed = true; });
-    await playSimulated(simulatedRunFor(read.case, message), sessionId, (event, payload) => sendSse(res, event, payload), () => closed || res.destroyed);
+    const answer: string[] = [];
+    const completed = await playSimulated(simulatedRunFor(read.case, message), sessionId, (event, payload) => {
+      if (event === 'token' && typeof payload === 'object' && payload !== null && 'text' in payload && typeof payload.text === 'string') answer.push(payload.text);
+      sendSse(res, event, payload);
+    }, () => closed || res.destroyed);
+    if (completed) conversations.set(conversationKey, [...priorMessages, { role: 'user', content: message }, { role: 'assistant', content: answer.join('') }]);
     if (!res.writableEnded) res.end();
     return;
   }

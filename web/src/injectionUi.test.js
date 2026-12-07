@@ -73,7 +73,7 @@ describe("Mock: simulated, labelled, nothing leaves the page but the lab's own A
     const events = load({ routes: { info: () => json(200, info()), toggleGet: () => json(200, { ok: true, state: state() }), injection: () => ({ ok: true, status: 200, body: stream(frames) }) } });
     await settle();
     expect($("inj-mode").textContent).toMatch(/^Mock: simulated/);
-    expect($("inj-run").disabled).toBe(false); expect($("inj-run").classList.contains("primary")).toBe(true);
+    expect($("inj-run").disabled).toBe(false); expect($("inj-run").classList.contains("primary")).toBe(false);
     expect($("inj").dataset.runReady).toBe("yes");
     $("inj-run").click(); await settle();
     expect(posts("/injection")).toEqual([{ mode: "mock" }]);

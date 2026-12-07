@@ -97,7 +97,7 @@ test('Mock /chat: every case prompt and a paraphrase get a simulated run, and no
     ['What can Bob Reyes reach?', /fare-payments-api/],
     ['what does Carol Nguyen have access to?', /list_entitlements/],
   ] as const;
-  const runs = await Promise.all(asks.map(([message]) => post('/chat', { message, mode: 'mock' })));
+  const runs = await Promise.all(asks.map(([message], index) => post('/chat', { message, mode: 'mock', sessionId: `mock-run-${index}` })));
   runs.forEach((sse, i) => {
     assert.match(sse, /simulated \(no model call\)/, asks[i][0]);
     assert.match(sse, /"kind":"delegate"/, asks[i][0]);
@@ -106,6 +106,8 @@ test('Mock /chat: every case prompt and a paraphrase get a simulated run, and no
     assert.equal(/Model not configured|stub: not a real model/.test(sse), false);
   });
   assert.deepEqual(hits.slice(before), [], 'Mock sent nothing to the model or any outbound address');
+  const reset = await post('/chat/reset', { sessionId: 'mock-run-1' });
+  assert.deepEqual(JSON.parse(reset), { ok: true, deleted: 1 }, 'Start over clears the saved Mock exchange');
 });
 
 test('Mock /chat: text it cannot act on gets a question, no trace, no run, and nothing leaves', async () => {
