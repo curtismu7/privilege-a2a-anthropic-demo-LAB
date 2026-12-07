@@ -192,6 +192,34 @@ Then start the lab (`npm run dev`, or `docker compose up --build -d`), switch th
 
 The Mode menu offers Real only when a model provider is configured; otherwise the option is disabled and says why.
 
+### Optional. The injection scenario: two keys and a live toggle
+
+Only if you want the panel **Injection: through, then blocked** live (README section of the same name; spec `docs/specs/2026-12-07-injection-through-then-blocked.md`). It needs the llama.cpp lane (`LLAMACPP_BASE_URL`, model `llama.cpp`) and two new keys. Mock runs it simulated with none of this.
+
+1. **Two llm-only keys** (Agent Registry, Add Agent), named per the Privilege naming convention:
+   - `lab-a2a-llm-unguarded-key`: scope `llm` only; the llama.cpp lane's provider and route; allowed model `llama.cpp` only; RPM 20, TPM 20000; **Budget USD 0** (a USD budget refuses unpriced models); about 90 days' expiry; no apps; **AI Guard off**.
+   - `lab-a2a-llm-guarded-key`: the same, with **AI Guard on**, copied from the guardrail that blocks prompt injection on your llama.cpp key (all detectors, the prompt-injection sidecar webhook, fail-closed). Check the webhook's roles through the API after saving: the console does not set them.
+   - Neither key gets an app, so neither gets a grant. Mark the guarded key (tag and description) as this lab's: nothing else may toggle it.
+2. **Put the virtual keys in this lab's `.env`** (beside the compose file), and the toggle's settings if you want it:
+
+```dotenv
+LLAMACPP_BASE_URL=https://<gateway>/llm/custom/v1
+MAIN_AGENT_LLAMACPP_KEY_UNGUARDED=<the unguarded key>
+MAIN_AGENT_LLAMACPP_KEY_GUARDED=<the guarded key>
+PRIVILEGE_ADMIN_URL=https://<console address>:<port>
+PRIVILEGE_TENANT_ID=<your tenant id>
+INJECTION_TOGGLE_KEY=lab-a2a-llm-guarded-key
+PRIVILEGE_ADMIN_SERVERNAME=<the console's own name, only when dialling another address>
+PRIVILEGE_ADMIN_HOST_HEADER=<the same name, only when dialling another address>
+```
+
+- The scenario never falls back to `LLAMACPP_API_KEY` or `MAIN_AGENT_LLAMACPP_KEY`; with either key unset it says "needs <variable>" and sends nothing.
+- The toggle writes one field, `AIGuardConfig.Detectors.webhook`, on the key named by `INJECTION_TOGGLE_KEY` only. The name must look like `lab-…-key`; the shared `llama.cpp` key is always refused. Every flip reads the whole key, changes that field, writes it back and reads it again, and the page shows the read-back.
+- The admin API is the console's, served by the Privilege desktop app on the host. From Docker, dial the host's address and set the server name and Host header to the console's own name. UNVERIFIED for your setup: whether Node in the container trusts the console's certificate (if not, mount its CA as the lab already does for a local gateway).
+- Turning the detector off arms a 120 s re-arm, and the lab turns it back on at start-up. A failed re-arm is shown, not retried: turn it on by hand.
+
+Check it: **Run: through, then blocked** should show turn 1 leaking the model's instructions and turn 2 `HTTP 400 content_blocked`. The model may refuse on its own; that turn says so and is not a Privilege block. Run again.
+
 ## 4. The AWS agent (the "Custodian to AWS agent" tab)
 
 Only if you want that tab live. Everything in sections 1 to 3 comes first. The lab never calls AWS itself: it calls a gateway route that fronts your AWS agent.

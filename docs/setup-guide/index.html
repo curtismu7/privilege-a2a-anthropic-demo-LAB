@@ -341,6 +341,33 @@ MCP_URL=https://&lt;gateway&gt;/&lt;mcp app name&gt;/mcp
 <li>With <code>MCP_DEMO_INJECTION=true</code> on the MCP server, <code>What access does Dave hold?</code>: comes back <strong>blocked</strong> only if the worker key&#39;s AI Guard is set to block (Step 6). Either way, the check is the MCP server&#39;s log: with a block, no <code>[mcp] ticket</code> line appears for Dave.</li>
 </ul>
 <p>The Mode menu offers Real only when a model provider is configured; otherwise the option is disabled and says why.</p>
+<h3>Optional. The injection scenario: two keys and a live toggle</h3>
+<p>Only if you want the panel <strong>Injection: through, then blocked</strong> live (README section of the same name; spec <code>docs/specs/2026-12-07-injection-through-then-blocked.md</code>). It needs the llama.cpp lane (<code>LLAMACPP_BASE_URL</code>, model <code>llama.cpp</code>) and two new keys. Mock runs it simulated with none of this.</p>
+<ol>
+<li><strong>Two llm-only keys</strong> (Agent Registry, Add Agent), named per the Privilege naming convention:<ul>
+<li><code>lab-a2a-llm-unguarded-key</code>: scope <code>llm</code> only; the llama.cpp lane&#39;s provider and route; allowed model <code>llama.cpp</code> only; RPM 20, TPM 20000; <strong>Budget USD 0</strong> (a USD budget refuses unpriced models); about 90 days&#39; expiry; no apps; <strong>AI Guard off</strong>.</li>
+<li><code>lab-a2a-llm-guarded-key</code>: the same, with <strong>AI Guard on</strong>, copied from the guardrail that blocks prompt injection on your llama.cpp key (all detectors, the prompt-injection sidecar webhook, fail-closed). Check the webhook&#39;s roles through the API after saving: the console does not set them.</li>
+<li>Neither key gets an app, so neither gets a grant. Mark the guarded key (tag and description) as this lab&#39;s: nothing else may toggle it.</li>
+</ul>
+</li>
+<li><strong>Put the virtual keys in this lab&#39;s <code>.env</code></strong> (beside the compose file), and the toggle&#39;s settings if you want it:</li>
+</ol>
+<pre><code class="language-dotenv">LLAMACPP_BASE_URL=https://&lt;gateway&gt;/llm/custom/v1
+MAIN_AGENT_LLAMACPP_KEY_UNGUARDED=&lt;the unguarded key&gt;
+MAIN_AGENT_LLAMACPP_KEY_GUARDED=&lt;the guarded key&gt;
+PRIVILEGE_ADMIN_URL=https://&lt;console address&gt;:&lt;port&gt;
+PRIVILEGE_TENANT_ID=&lt;your tenant id&gt;
+INJECTION_TOGGLE_KEY=lab-a2a-llm-guarded-key
+PRIVILEGE_ADMIN_SERVERNAME=&lt;the console&#39;s own name, only when dialling another address&gt;
+PRIVILEGE_ADMIN_HOST_HEADER=&lt;the same name, only when dialling another address&gt;
+</code></pre>
+<ul>
+<li>The scenario never falls back to <code>LLAMACPP_API_KEY</code> or <code>MAIN_AGENT_LLAMACPP_KEY</code>; with either key unset it says &quot;needs <variable>&quot; and sends nothing.</li>
+<li>The toggle writes one field, <code>AIGuardConfig.Detectors.webhook</code>, on the key named by <code>INJECTION_TOGGLE_KEY</code> only. The name must look like <code>lab-…-key</code>; the shared <code>llama.cpp</code> key is always refused. Every flip reads the whole key, changes that field, writes it back and reads it again, and the page shows the read-back.</li>
+<li>The admin API is the console&#39;s, served by the Privilege desktop app on the host. From Docker, dial the host&#39;s address and set the server name and Host header to the console&#39;s own name. UNVERIFIED for your setup: whether Node in the container trusts the console&#39;s certificate (if not, mount its CA as the lab already does for a local gateway).</li>
+<li>Turning the detector off arms a 120 s re-arm, and the lab turns it back on at start-up. A failed re-arm is shown, not retried: turn it on by hand.</li>
+</ul>
+<p>Check it: <strong>Run: through, then blocked</strong> should show turn 1 leaking the model&#39;s instructions and turn 2 <code>HTTP 400 content_blocked</code>. The model may refuse on its own; that turn says so and is not a Privilege block. Run again.</p>
 <h2 id="the-aws-agent-the-custodian-to-aws-agent-tab"><a class="hl" href="#the-aws-agent-the-custodian-to-aws-agent-tab" aria-label="Link to this section">#</a>The AWS agent (the &quot;Custodian to AWS agent&quot; tab)</h2>
 <p>Only if you want that tab live. Everything before this section comes first. The lab never calls AWS itself: it calls a gateway route that fronts your AWS agent.</p>
 <p>Pick one:</p>
