@@ -56,6 +56,17 @@ HEADLESS = REHEARSE or SAMPLE or HEADLESS_REAL
 WAIT_GO = os.environ.get("WAIT_GO") == "1"     # wait for go.flag before recording (default: start after the calibration, no sign-in is needed here)
 THEME = os.environ.get("THEME", "light")         # "dark" or "light": the page theme shown throughout the take (standard, 2026-11-21: light by default)
 APP = os.environ.get("APP_URL", "http://localhost:6881")   # the standalone lab main agent
+
+def prepare_page(page):
+    # Dismiss the per-session mode explanation before filming; the guided wording is the opening slide instead.
+    page.add_init_script("sessionStorage.setItem('a2a-anthropic-mode-seen-mock', '1'); sessionStorage.setItem('a2a-anthropic-mode-seen-real', '1')")
+
+def set_view(page, theme, font):
+    page.click("[data-testid=view-menu]")
+    page.click("[data-testid=view-theme-" + theme + "]")
+    page.click("[data-testid=view-font-" + font + "]")
+    page.click("[data-testid=view-menu]")
+
 def log(*a):
     WORK.mkdir(parents=True, exist_ok=True)
     with (WORK / "take.log").open("a") as f:
@@ -215,8 +226,8 @@ def main():
         else:
             page = ctx.pages[0] if ctx.pages else ctx.new_page(); clock0 = time.monotonic()
         clip = {"first": None, "last": None}   # seconds from clock0: when the first slide is drawn and when the closing slide has been held
-        page.goto(APP + "/"); page.wait_for_selector("#tab-aws")
-        page.select_option("[data-testid=theme-select]", THEME)
+        prepare_page(page); page.goto(APP + "/"); page.wait_for_selector("[data-testid=nav-aws]")
+        page.click("[data-testid=view-menu]"); page.click("[data-testid=view-theme-" + THEME + "]"); page.keyboard.press("Escape")
         if not HEADLESS:
             subprocess.run(["osascript", "-e", 'tell application "System Events" to set frontmost of (first process whose name is "Google Chrome for Testing") to true'], capture_output=True)
         page.bring_to_front(); page.wait_for_timeout(1500 if HEADLESS else 4500)   # a full-screen window needs a moment to settle
@@ -239,7 +250,7 @@ def main():
         g["crop"] = {"w": round(g["innerW"] * dpr), "h": round(g["innerH"] * dpr),
                      "x": round((g["screenX"] - ORIGIN_X) * dpr), "y": round((g["screenY"] - ORIGIN_Y + (g["outerH"] - g["innerH"])) * dpr)}
         (WORK / "ready.json").write_text(json.dumps(g)); log("ready", g)
-        page.evaluate("o => window.__cm.cap(o)", dict(n=0, total=TOTAL, title="Test frame", text="This is the recording area. Nothing is being recorded yet.", target="#tab-aws"))
+        page.evaluate("o => window.__cm.cap(o)", dict(n=0, total=TOTAL, title="Test frame", text="This is the recording area. Nothing is being recorded yet.", target="[data-testid=nav-aws]"))
         if WAIT_GO:
             log("waiting for go.flag")
             while not (WORK / "go.flag").exists():
@@ -328,8 +339,8 @@ def main():
 
         try:
             if SEGMENT == "end":
-                page.goto(APP + "/"); page.wait_for_selector("#tab-aws")
-                page.select_option("[data-testid=theme-select]", THEME); page.select_option("[data-testid=font-select]", FONT)
+                prepare_page(page); page.goto(APP + "/"); page.wait_for_selector("[data-testid=nav-aws]")
+                set_view(page, THEME, FONT)
                 page.wait_for_timeout(1500)
                 show_slide(SLIDES["protect"], extra=2.0, name="slide-protect", cap=54.0)   # "what else could it stop?"
                 show_slide(observability_slide(), extra=2.0, name="slide-observability", cap=40.0)   # what the run left behind, right before the closing
@@ -354,8 +365,8 @@ def main():
                         body = json.loads(route.request.post_data or "{}")
                         route.fulfill(status=200, headers={"Content-Type": "text/event-stream"}, body=fixtures["blocked" if "passenger-records-db" in body.get("message", "") else "bob"])
                     page.route("**/chat", replay)
-                page.goto(APP + "/"); page.wait_for_selector("#tab-aws")
-                page.select_option("[data-testid=theme-select]", THEME); page.select_option("[data-testid=font-select]", FONT)
+                prepare_page(page); page.goto(APP + "/"); page.wait_for_selector("[data-testid=nav-aws]")
+                set_view(page, THEME, FONT)
                 app_mode = page.evaluate("fetch('/api/info').then(r => r.json()).then(j => j.source)")   # the lab's Mock/Real switch
                 status = page.evaluate("fetch('/status').then(r => r.json())")
                 log("app mode (Mock/Real switch):", app_mode, "| status:", json.dumps({k: status.get(k) for k in ("mode", "viaGateway", "bearerOnA2A")}))
@@ -408,7 +419,7 @@ def main():
 
                 # ===================== Part 2: an agent in AWS (Custodian to AWS agent tab) =====================
                 show_slide(SLIDES["part2"], extra=2.0, name="slide-part2", cap=30.0)
-                page.click("#tab-aws"); page.wait_for_selector("#panel-aws:not([hidden])")
+                page.click("[data-testid=nav-aws]"); page.wait_for_selector("#panel-aws:not([hidden])")
                 page.wait_for_function("document.getElementById('aws-mode').textContent.length > 20", timeout=15000); page.wait_for_timeout(1200)
                 mode = page.inner_text("#aws-mode").strip(); live = mode.startswith("LIVE")
                 if not SAMPLE and not live:

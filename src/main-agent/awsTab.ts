@@ -1,7 +1,8 @@
-// The "Custodian to AWS agent" tab: the path from the custodian of the main agent's key, through the Privilege gateway,
+// The "Custodian to AWS agent" tab: the path from the custodian of the main agent's key, through the AI Gateway,
 // to an agent running in AWS, lit up step by step from the run's trace. Static markup, CSS and a classic script, like wiringDiagram.ts.
 // The panel sets its own surface and ink from the shared tokens, so it reads in both themes although the rest of the page is styled dark.
 // Everything the remote side sends is written with textContent, never as HTML.
+import { AIRLINE } from '../vendor/cast.js';
 
 export interface AwsPrompt {
   /** The question that is sent. */
@@ -18,50 +19,32 @@ export const AWS_INTRO: AwsPrompt = {
 
 export const AWS_PROMPTS: readonly AwsPrompt[] = [
   AWS_INTRO,
-  { q: 'Review cloud access for the AirGuard Airlines booking platform' },
+  { q: `Review cloud access for the ${AIRLINE.name} booking platform` },
   { q: 'Which service accounts hold roles they have not used?' },
   { q: 'Is the flight manifest bucket publicly readable?' },
 ];
 
-const promptButton = ({ q, proves }: AwsPrompt): string =>
-  proves
-    ? `<button type="button" class="has-proves" data-q="${q}"><span class="p-q">${q}</span><span class="p-proves"><b>Proves:</b> ${proves}</span></button>`
-    : `<button type="button" data-q="${q}">${q}</button>`;
+const promptButton = ({ q }: AwsPrompt): string => `<button type="button" data-q="${q}"><span class="p-q">${q}</span></button>`;
 
-export const AWS_TABS_HTML = `<div class="tabs" role="tablist" aria-label="Demo views">
-<button type="button" role="tab" id="tab-review" aria-selected="true" aria-controls="panel-review" data-testid="tab-review">A2A with remote agents</button>
-<button type="button" role="tab" id="tab-aws" aria-selected="false" aria-controls="panel-aws" tabindex="-1" data-testid="tab-aws">Custodian to AWS agent</button>
-<button type="button" role="tab" id="tab-bedrock" aria-selected="false" aria-controls="panel-bedrock" tabindex="-1" data-testid="tab-bedrock">Gateway to Bedrock (IAM)</button>
-</div>`;
-
-// The tab bar: click, the arrow keys (wrapping), Home and End move between the three tabs; the URL hash is #aws or #bedrock (none for the first tab), and
-// a page opened with that hash starts on that tab. Classic script, no template literals inside.
 export const TABS_SCRIPT = String.raw`(function(){
-var order=['review','aws','bedrock'],tabs={},panels={};
-order.forEach(function(k){tabs[k]=document.getElementById('tab-'+k);panels[k]=document.getElementById('panel-'+k)});
-function select(which,focus){
-  order.forEach(function(k){var on=k===which;tabs[k].setAttribute('aria-selected',String(on));tabs[k].tabIndex=on?0:-1;panels[k].hidden=!on});
-  if(focus)tabs[which].focus();
-  try{tabs[which].scrollIntoView({inline:'nearest',block:'nearest'})}catch(e){}
+var order=['review','aws','bedrock','about'],panels={};
+order.forEach(function(k){panels[k]=document.getElementById('panel-'+k)});
+function select(which){if(!panels[which])return;
+  order.forEach(function(k){panels[k].hidden=k!==which});
+  window.dispatchEvent(new CustomEvent('paad:tab',{detail:{tab:which}}));
   try{history.replaceState(null,'',which==='review'?location.pathname+location.search:'#'+which)}catch(e){}
 }
-order.forEach(function(k,i){
-  tabs[k].addEventListener('click',function(){select(k)});
-  tabs[k].addEventListener('keydown',function(e){
-    var n=order.length,to=e.key==='ArrowRight'?order[(i+1)%n]:e.key==='ArrowLeft'?order[(i+n-1)%n]:e.key==='Home'?order[0]:e.key==='End'?order[n-1]:null;
-    if(!to)return;
-    e.preventDefault();   /* the key moves between tabs only: without this the page also scrolls (Home and End jump it) */
-    select(to,true);
-  });
-});
-if(location.hash==='#aws'||location.hash==='#bedrock')select(location.hash.slice(1));
+window.addEventListener('paad:navigate',function(e){select(e.detail&&e.detail.tab)});
+window.addEventListener('hashchange',function(){select(location.hash==='#review'?'review':location.hash.slice(1))});
+var brand=document.querySelector('[data-testid="shell-brand"]');if(brand)brand.addEventListener('click',function(e){e.preventDefault();select('review')});
+if(location.hash==='#aws'||location.hash==='#bedrock'||location.hash==='#about')select(location.hash.slice(1));
 })();`;
 
 const node = (id: string, kicker: string, name: string, sub: string, extra = ''): string =>
   `<li class="aws__node" id="aws-n-${id}" data-state="idle"><span class="aws__kicker">${kicker}</span><span class="aws__name" id="aws-name-${id}">${name}</span><span class="aws__sub" id="aws-sub-${id}">${sub}</span><span class="aws__state" id="aws-s-${id}">waiting</span>${extra}</li>`;
 
-export const AWS_PANEL_HTML = `<section id="panel-aws" class="aws" role="tabpanel" aria-labelledby="tab-aws" hidden data-testid="aws-panel">
-<h2 class="aws__h">Custodian to AWS agent, through Privilege</h2>
+export const AWS_PANEL_HTML = `<section id="panel-aws" class="aws" role="tabpanel" aria-labelledby="nav-aws" hidden data-testid="aws-panel">
+<h2 class="aws__h">Custodian to AWS agent, through the AI Gateway</h2>
 <p class="aws__lede">Every agent key has a custodian: the identity its actions are attributed to, a user or a federated identity. The agent acts under that key, Privilege checks every call, and only then does it reach the agent running in AWS.</p>
 <p class="aws__note" id="aws-mode" role="note">Checking the route…</p>
 <label class="aws__hubtoggle"><input type="checkbox" id="aws-hub" aria-controls="aws-hub-note" data-testid="aws-hub"> Explain: where a secrets hub fits (display only)</label>
@@ -69,7 +52,7 @@ export const AWS_PANEL_HTML = `<section id="panel-aws" class="aws" role="tabpane
 <ol class="aws__flow" aria-label="Path from the custodian to the AWS agent">
 ${node('custodian', 'Custodian', 'Sample custodian', "Whose identity the agent key's actions are attributed to: a user or a federated identity. Set in the Agent Registry.")}
 ${node('main', 'Main agent', 'Main agent', 'Acts for the custodian. Sends the A2A message with its own key, never the custodian\'s sign-in.')}
-${node('gateway', 'Privilege gateway', 'AI gateway', 'Checks the key, the a2a scope and the Remote Agent grant, screens the message, then forwards it.', '<span class="aws__hubchip" id="aws-hub-chip" hidden>Explainer: credential from a secrets hub</span>')}
+${node('gateway', 'AI Gateway', 'AI Gateway', 'Checks the key, the a2a scope and the Remote Agent grant, screens the message, then forwards it.', '<span class="aws__hubchip" id="aws-hub-chip" hidden>Explainer: credential from a secrets hub</span>')}
 ${node('aws', 'AWS agent', 'Agent on AWS', "Runs in AWS (Bedrock AgentCore). It never sees the main agent's key. What it receives is set on the gateway app: a credential the gateway injects, or the caller's own verified token.")}
 </ol>
 <form id="aws-form" class="aws__form">
@@ -83,18 +66,19 @@ ${node('aws', 'AWS agent', 'Agent on AWS', "Runs in AWS (Bedrock AgentCore). It 
 <ol id="aws-reel" class="aws__reel" aria-label="API calls in this run"></ol>
 <h3 class="aws__h3">What crossed each hop</h3>
 <ol id="aws-trace" class="aws__trace"><li class="aws__empty">Send a question. Each step appears here, with what was sent and what came back.</li></ol>
-<details class="aws__how"><summary>How to read this</summary>
+</section>`;
+
+export const AWS_HOW_HTML = `<details class="aws__how"><summary>How to read this</summary>
 <ul>
 <li><b>Custodian.</b> The identity the agent key is registered to in the Agent Registry, a user or a federated identity. Privilege attributes the agent's actions to it. The name is set with AWS_AGENT_CUSTODIAN; this app cannot read it from Privilege.</li>
-<li><b>Privilege gateway.</b> In a live run, a refusal (HTTP 400, 401, 403 or 429) is shown as refused at the gateway. This app sees only the status, so confirm the reason in the gateway log.</li>
+<li><b>AI Gateway.</b> In a live run, a refusal (HTTP 400, 401, 403 or 429) is shown as refused at the gateway. This app sees only the status, so confirm the reason in the gateway log.</li>
 <li><b>AWS agent.</b> Any other HTTP error, or a reply with no text, is shown as stopped at the AWS agent.</li>
 <li><b>Simulated runs.</b> With no gateway route set, the AWS agent is a local stand-in and the gateway step is marked simulated: nothing in Privilege or AWS is called.</li>
-</ul></details>
-</section>`;
+</ul></details>`;
 
 export const AWS_TAB_CSS = `
 .tabs{display:flex;gap:.25rem;padding:.5rem 1.25rem 0;border-bottom:1px solid var(--border);background:var(--surface)}
-.tabs [role=tab]{padding:.5rem .9rem;border:1px solid var(--border);border-bottom:0;border-radius:6px 6px 0 0;background:var(--surface-2);color:var(--text-body);font:inherit;font-size:.8rem;font-weight:600;cursor:pointer}
+.tabs [role=tab]{padding:.5rem .9rem;border:1px solid var(--border);border-bottom:0;border-radius:6px 6px 0 0;background:var(--surface-2);color:var(--text-body);font:inherit;font-size:.875rem;font-weight:600;cursor:pointer}
 .tabs [role=tab][aria-selected=true]{background:var(--surface);color:var(--text);box-shadow:inset 0 3px 0 var(--accent)}
 .tabs [role=tab]:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
 [hidden]{display:none!important}
@@ -102,24 +86,24 @@ export const AWS_TAB_CSS = `
 .aws__h{margin:0 0 .35rem;font-size:1rem;color:var(--text)}
 .aws__h3{margin:1.25rem 0 .5rem;font-size:.85rem;color:var(--text)}
 .aws__lede{margin:0 0 .6rem;font-size:.85rem;line-height:1.5;max-width:60rem}
-.aws__card{display:grid;grid-template-columns:max-content 1fr;gap:.2rem .9rem;margin:.5rem 0;padding:.5rem .7rem;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);font-size:.8rem}
+.aws__card{display:grid;grid-template-columns:max-content 1fr;gap:.2rem .9rem;margin:.5rem 0;padding:.5rem .7rem;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);font-size:.875rem}
 .aws__card dt{font-weight:700}
 .aws__card dd{margin:0;word-break:break-word}
-.aws__refuse{margin:.2rem 0 .8rem;font-size:.8rem;color:var(--text-body)}
+.aws__refuse{margin:.2rem 0 .8rem;font-size:.875rem;color:var(--text-body)}
 .aws__refuse-note{margin-left:.5rem}
-.aws__hubtoggle{display:block;margin:-.4rem 0 .8rem;font-size:.8rem;color:var(--text-body);cursor:pointer}
+.aws__hubtoggle{display:block;margin:-.4rem 0 .8rem;font-size:.875rem;color:var(--text-body);cursor:pointer}
 .aws .aws__hubtoggle input[type=checkbox]{display:inline-block;width:1rem;height:1rem;min-height:0;padding:0;margin:0 .4rem 0 0;vertical-align:middle}
-.aws__hubchip{display:inline-block;margin-top:.4rem;padding:.1rem .5rem;border:1px dashed var(--muted);border-radius:999px;font-size:.75rem;color:var(--text-body)}
+.aws__hubchip{display:inline-block;margin-top:.4rem;padding:.1rem .5rem;border:1px dashed var(--muted);border-radius:999px;font-size:.8125rem;color:var(--text-body)}
 .aws__hubnote{margin-top:-.4rem}
-.aws__note{margin:0 0 1rem;padding:.45rem .7rem;border:1px solid var(--border);border-left:4px solid var(--status-info);border-radius:6px;font-size:.8rem;background:var(--surface-2);color:var(--text-body);max-width:60rem}
+.aws__note{margin:0 0 1rem;padding:.45rem .7rem;border:1px solid var(--border);border-left:1px solid var(--status-info);border-radius:6px;font-size:.875rem;background:var(--surface-2);color:var(--text-body);max-width:60rem}
 .aws__flow{display:flex;gap:2.25rem;margin:0 0 1.25rem;padding:0;list-style:none}
 .aws__node{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:3px;padding:12px 14px;border:2px solid var(--border);border-radius:6px;background:var(--surface-2)}
 .aws__node:not(:last-child)::after{content:"";position:absolute;top:50%;right:-1.9rem;width:1.6rem;border-top:2px solid var(--muted)}
 .aws__node:not(:last-child)::before{content:"";position:absolute;top:50%;right:-2.15rem;margin-top:-5px;width:0;height:0;border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:7px solid var(--muted)}
-.aws__kicker{color:var(--status-warn);font-size:.75rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.aws__kicker{color:var(--status-warn);font-size:.8125rem;font-weight:600;letter-spacing:0;text-transform:none}
 .aws__name{color:var(--text);font-size:.9rem;font-weight:600;overflow-wrap:anywhere}
-.aws__sub{font-size:.75rem;line-height:1.45}
-.aws__state{align-self:flex-start;margin-top:4px;padding:1px 8px;border:1px solid var(--border);border-radius:999px;font-size:.75rem;font-weight:600;color:var(--muted)}
+.aws__sub{font-size:.8125rem;line-height:1.45}
+.aws__state{align-self:flex-start;margin-top:4px;padding:1px 8px;border:1px solid var(--border);border-radius:999px;font-size:.8125rem;font-weight:600;color:var(--muted)}
 .aws__node[data-state=working]{border-color:var(--status-info)}
 .aws__node[data-state=working] .aws__state{border-color:var(--status-info);color:var(--status-info)}
 .aws__node[data-state=ok]{border-color:var(--status-ok)}
@@ -127,10 +111,10 @@ export const AWS_TAB_CSS = `
 .aws__node[data-state=refused],.aws__node[data-state=error]{border-color:var(--danger-text)}
 .aws__node[data-state=refused] .aws__state,.aws__node[data-state=error] .aws__state{border-color:var(--danger-text);color:var(--danger-text)}
 .aws__form{display:flex;flex-direction:column;gap:.5rem;max-width:60rem}
-.aws__label{font-size:.8rem;font-weight:600;color:var(--text)}
+.aws__label{font-size:.875rem;font-weight:600;color:var(--text)}
 .aws__row{display:flex;gap:.5rem}
 .aws__row input{flex:1;min-width:0;padding:.5rem .7rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font:inherit;font-size:.85rem}
-.aws__row button,.aws__prompts button{padding:.45rem .8rem;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font:inherit;font-size:.8rem;cursor:pointer}
+.aws__row button,.aws__prompts button{padding:.45rem .8rem;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font:inherit;font-size:.875rem;cursor:pointer}
 .aws__row button{background:var(--accent-gradient);color:var(--on-accent);border-color:var(--primary-edge);font-weight:600}
 .aws__row button[disabled]{background:var(--accent-inactive-gradient);cursor:not-allowed}
 .aws__prompts{display:flex;flex-wrap:wrap;gap:.4rem}
@@ -138,18 +122,18 @@ export const AWS_TAB_CSS = `
 .aws__answer{margin:1rem 0 0;max-width:60rem;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem;line-height:1.5;color:var(--text)}
 .aws__answer.is-error{color:var(--danger-text)}
 .aws__trace{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:.5rem;max-width:60rem}
-.aws__empty{font-size:.8rem}
-.aws__step{padding:.55rem .75rem;border:1px solid var(--border);border-left:4px solid var(--muted);border-radius:6px;background:var(--surface-2)}
+.aws__empty{font-size:.875rem}
+.aws__step{padding:.55rem .75rem;border:1px solid var(--border);border-left:1px solid var(--muted);border-radius:6px;background:var(--surface-2)}
 .aws__step[data-kind=delegate]{border-left-color:var(--status-info)}
 .aws__step[data-kind=result]{border-left-color:var(--status-ok)}
 .aws__step[data-kind=error]{border-left-color:var(--danger-text)}
-.aws__step-head{display:flex;flex-wrap:wrap;gap:.5rem;align-items:baseline;font-size:.8rem;color:var(--text)}
-.aws__chip{padding:0 7px;border:1px solid var(--border);border-radius:999px;font-size:.75rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
-.aws__at{margin-left:auto;font-size:.75rem;color:var(--muted);font-variant-numeric:tabular-nums}
-.aws__detail{margin:.3rem 0 0;font-size:.8rem;white-space:pre-wrap;overflow-wrap:anywhere}
-.aws__wire{margin-top:.35rem;font-size:.75rem}
-.aws__wire pre{margin:.3rem 0 0;padding:.5rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text-body);font-family:var(--font-mono);font-size:.75rem;white-space:pre-wrap;overflow-wrap:anywhere;max-height:16rem;overflow:auto}
-.aws__how{margin-top:1.25rem;max-width:60rem;font-size:.8rem}
+.aws__step-head{display:flex;flex-wrap:wrap;gap:.5rem;align-items:baseline;font-size:.875rem;color:var(--text)}
+.aws__chip{padding:0 7px;border:1px solid var(--border);border-radius:999px;font-size:.8125rem;font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted)}
+.aws__at{margin-left:auto;font-size:.8125rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.aws__detail{margin:.3rem 0 0;font-size:.875rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.aws__wire{margin-top:.35rem;font-size:.8125rem}
+.aws__wire pre{margin:.3rem 0 0;padding:.5rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text-body);font-family:var(--font-mono);font-size:.8125rem;white-space:pre-wrap;overflow-wrap:anywhere;overflow-wrap:anywhere}
+.aws__how{margin-top:1.25rem;max-width:60rem;font-size:.875rem}
 .aws__how summary{cursor:pointer;font-weight:600;color:var(--text)}
 .aws__how ul{margin:.5rem 0 0;padding-left:1.1rem;line-height:1.5}
 .aws__row button:hover:not([disabled]){filter:brightness(1.08)}
@@ -157,7 +141,7 @@ export const AWS_TAB_CSS = `
 .aws__prompts button{text-align:left}
 .aws__prompts .has-proves{flex:1 1 100%;display:block;line-height:1.4}
 .aws__prompts .p-q{display:block;font-weight:700}
-.aws__prompts .p-proves{display:block;margin-top:.2rem;font-size:.75rem;font-weight:400;color:var(--text-body)}
+.aws__prompts .p-proves{display:block;margin-top:.2rem;font-size:.8125rem;font-weight:400;color:var(--text-body)}
 .aws__prompts .p-proves b{color:var(--text);font-weight:700}
 @media(max-width:850px){.aws__flow{flex-direction:column;gap:2rem}.aws__node:not(:last-child)::after{top:auto;right:auto;bottom:-1.6rem;left:50%;width:0;height:1.2rem;border-top:0;border-left:2px solid var(--muted)}.aws__node:not(:last-child)::before{top:auto;right:auto;bottom:-1.85rem;left:50%;margin:0 0 0 -5px;border-left:5px solid transparent;border-right:5px solid transparent;border-top:7px solid var(--muted);border-bottom:0}}
 `;
@@ -181,8 +165,8 @@ var routeSeq=0;function loadRoute(){var seq=++routeSeq;fetch('/status').then(fun
   var info=s.awsAgent||{};simulated=Boolean(info.simulated);
   document.getElementById('aws-name-custodian').textContent=info.custodian||'Custodian';
   document.getElementById('aws-mode').textContent=simulated
-    ?'SIMULATED: no Privilege gateway and no AWS in this run. The AWS agent is a local stand-in. Set AWS_AGENT_A2A_URL to your gateway route to go live.'
-    :'LIVE route: the call goes to your Privilege gateway, which forwards it to the AWS agent. The answer is the AWS agent\'s own.';
+    ?'SIMULATED: no AI Gateway and no AWS in this run. The AWS agent is a local stand-in. Set AWS_AGENT_A2A_URL to your gateway route to go live.'
+    :'LIVE route: the call goes to your AI Gateway, which forwards it to the AWS agent. The answer is the AWS agent\'s own.';
   document.getElementById('aws-refuse-note').textContent=simulated?'Sends the first suggested question with a deliberately invalid credential. In this simulated run the local stand-in refuses it, not a gateway.':refuseNoteLive;
   document.getElementById('aws-sub-gateway').textContent=simulated?'Not in the path in this run: the stand-in is called directly. A live run goes through the gateway.':subGatewayLive;
 }).catch(function(){document.getElementById('aws-mode').textContent='Could not read the route settings from the main agent.'})}

@@ -7,7 +7,7 @@ import { AWS_TAB_SCRIPT } from '../src/main-agent/awsTab.js';
 const page = renderPage();
 
 test('Reset is the shared top menu button: the form has only Send, and the page script runs resetAll on the paad:reset event', () => {
-  assert.match(page, /<button id="send" type="submit">Send<\/button><\/form>/);
+  assert.match(page, /<button id="send" class="btn primary" type="submit">Send<\/button><\/form>/);
   assert.ok(!page.includes('id="reset"'), 'one Reset, in the top menu (web/src/Shell.jsx sends paad:reset)');
   assert.ok(page.includes("window.addEventListener('paad:reset',resetAll)"));
 });
@@ -28,11 +28,11 @@ test('each prompt gets a numbered divider on the left and a numbered trace card 
   assert.ok(!page.includes('trace-separator'), 'the bare rule between runs is gone');
   const submit = page.slice(page.indexOf('async function submit(text,endpoint){'));
   assert.ok(submit.indexOf('startRun(text)') < submit.indexOf("bubble('user',text)"), 'the divider comes before the prompt bubble');
-  assert.match(page, /\.run-h\{position:sticky;top:0/, 'the prompt header stays visible while its trace scrolls');
+  assert.match(page, /\.run-h\{display:flex;/, 'the prompt header remains above its evidence without capping the trace');
 });
 
 test('while a run is in flight no second request starts: submit, the form, the Try one chips and the All prompts cards all refuse', () => {
-  assert.ok(page.includes('async function submit(text,endpoint){if(inflight||!text.trim())return;lock(true);'));
+  assert.ok(page.includes("async function submit(text,endpoint){if(inflight||!text.trim())return;lock(true);verdict('Run in progress.');"));
   assert.ok(page.includes("if(inflight)return;const text=input.value.trim();"), 'Enter does not clear the typed text while busy');
   assert.ok(page.includes("function lock(on){send.disabled=on;document.querySelectorAll('.prompts button,.try-one button').forEach(function(b){b.disabled=on})}"));
   assert.ok(page.includes('signal:ctl.signal'), 'the request can be aborted');

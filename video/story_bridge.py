@@ -64,5 +64,5 @@ def hold_bubble(page, text, lines=None):
     return float(page.evaluate("([t, l]) => window.__storyHold.bubbleHold(t, l)", [text, list(lines or [])]))
 
 def hold_slide(page, payload):
-    """Seconds a slide is held: the shared formula (the video's own, capped at 10)."""
+    """Seconds a slide is held: the shared formula (the shared readable hold, capped at 15)."""
     return float(page.evaluate("(p) => window.__storyHold.slideHold(p)", payload))

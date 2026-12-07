@@ -28,8 +28,8 @@ describe("host on the Bedrock tab", () => {
   });
 
   test("switchTab opens the Bedrock tab", () => {
-    document.body.innerHTML = '<button id="tab-review" aria-selected="true"></button><button id="tab-bedrock" aria-selected="false"></button>';
-    const host = createHost({}); const b = vi.fn(); $("tab-bedrock").addEventListener("click", b);
+    document.body.innerHTML = '<button data-testid="nav-review" aria-current="page"></button><button data-testid="nav-bedrock"></button>';
+    const host = createHost({}); const b = vi.fn(); document.querySelector('[data-testid="nav-bedrock"]').addEventListener("click", b);
     host.switchTab("bedrock"); expect(b).toHaveBeenCalledTimes(1); host.dispose();
   });
 });

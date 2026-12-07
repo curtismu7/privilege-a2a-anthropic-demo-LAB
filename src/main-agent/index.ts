@@ -16,6 +16,7 @@ import { MOCK_STAND_IN_CREDENTIAL, REFUSAL_DEMO_CREDENTIAL } from '../aws-refusa
 import { createPfTokenProvider } from './pfToken.js';
 import { KIND_REFS, TOKEN_REFS } from './reelRefs.js';
 import { describeToken } from './tokenView.js';
+import { clearConversation } from './conversations.js';
 import { renderPage } from './ui.js';
 import { shelfInfo } from '../shelfLink.js';
 import { labAllowedHosts, sameOriginGuard } from '../originGuard.js';
@@ -75,6 +76,7 @@ app.get('/', (_req: Request, res: Response) => res.type('html').send(renderPage(
 // The shell bar's React island (web/, built by `npm run build` to dist/web: one script and one stylesheet under /web/assets/).
 // The same relative path works from src/main-agent (tsx) and dist/main-agent (compiled). A missing build is a 404, never a crash.
 app.use('/web', express.static(fileURLToPath(new URL('../../dist/web/', import.meta.url)), { index: false, setHeaders: res => { res.set('Cache-Control', 'no-cache'); } }));
+app.use('/branding', express.static(fileURLToPath(new URL('../../web/public/branding/', import.meta.url)), { index: false, setHeaders: res => { res.set('Cache-Control', 'no-cache'); } }));
 // The Privilege setup guide as a page (docs/setup-guide, built from docs/PRIVILEGE-SETUP.md by `npm run build:guide`). GET only; static files
 // under that one folder (express.static refuses dotfiles and path traversal); a folder missing from the image is a 404, never a crash.
 // Express matches '/setup' for '/setup/' too, so the redirect fires only on the bare path (else /setup/ would redirect to itself).
@@ -150,6 +152,15 @@ app.post('/api/mode', (req: Request, res: Response) => {
 
 interface ChatRequestBody { message?: unknown; sessionId?: unknown; vertical?: unknown; agentName?: unknown; specialistName?: unknown; tools?: unknown; subtaskHint?: unknown; mode?: unknown; guard?: unknown }
 const conversations = new Map<string, Anthropic.MessageParam[]>();
+app.post('/chat/reset', (req: Request, res: Response) => {
+  const body = (req.body ?? {}) as { sessionId?: unknown };
+  const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
+  if (!sessionId || sessionId.length > 128) {
+    res.status(400).json({ error: 'sessionId is required (1 to 128 characters)' });
+    return;
+  }
+  res.json({ ok: true, deleted: clearConversation(conversations, sessionId) });
+});
 
 // Rule 27: the run each response belongs to; every trace event sent to the page is also noted for the run-observability record.
 const recorders = new WeakMap<Response, RunRecorder>();

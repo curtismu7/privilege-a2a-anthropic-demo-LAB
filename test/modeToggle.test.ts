@@ -18,12 +18,12 @@ const page = renderPage();
 // web/src/Shell.jsx). Its value is the CURRENT mode (GET /api/info `source`), and switching goes through POST /api/mode. The island's own tests
 // (web/src/Shell.test.jsx) drive the dropdown, the 409 and the hint; these tests pin the page side and the server side.
 
-test('the page carries a shell bar with a mount point for the top menu, and no hand-written Mock / Real buttons or old top-menu markup', () => {
-  assert.match(page, /<header class="shell-bar"><span class="shell-brand">[\s\S]*?<h1>A2A with remote agents<\/h1><\/span><div id="top-menu-root"><\/div><\/header>/);
+test('the page has one mount for ShellBar, not a second hand-written header or old top-menu markup', () => {
+  assert.match(page, /^<div id="shell-bar-root"><\/div>$/m);
   assert.ok(page.includes('<link rel="stylesheet" href="/web/assets/topmenu.css">'));
   assert.ok(page.includes('<script type="module" src="/web/assets/topmenu.js"></script>'));
-  for (const gone of ['id="mode-mock"', 'id="mode-real"', 'class="mode-toggle"', '<nav class="top-menu"', '.mode-toggle']) assert.ok(!page.includes(gone), gone);
-  assert.equal(page.split('id="top-menu-root"').length - 1, 1);
+  for (const gone of ['id="top-menu-root"', '<header class="shell-bar">', 'id="mode-mock"', 'id="mode-real"', 'class="mode-toggle"', '<nav class="top-menu"', '<span class="mode-toggle"', 'class="mode-toggle ']) assert.ok(!page.includes(gone), gone);
+  assert.equal(page.split('id="shell-bar-root"').length - 1, 1);
 });
 
 test('the page script reads the mode from the paad:mode event the dropdown sends, and the chat still sends window.__uiMode()', () => {
@@ -40,10 +40,12 @@ test('the island sends exactly { source } to POST /api/mode and paints the dropd
   assert.match(shell, /res\.status === 409/);
 });
 
-test('the page is named A2A with remote agents: title, heading and first tab; not Access Review', () => {
+test('the page is named A2A with remote agents; the nav and panels use the ShellBar ids', () => {
   assert.match(page, /<title>A2A with remote agents — Privilege A2A<\/title>/);
-  assert.match(page, /id="tab-review"[^>]*>A2A with remote agents<\/button>/);
-  assert.match(page, /id="tab-aws"[^>]*>Custodian to AWS agent<\/button>/);
+  assert.match(page, /<h1 class="page-title">A2A with remote agents<\/h1>/);
+  assert.match(page, /id="panel-aws"[^>]*aria-labelledby="nav-aws"/);
+  const shell = readFileSync(join(packageDirectory, 'web/src/Shell.jsx'), 'utf8');
+  assert.match(shell, /id: "aws", label: "Custodian to AWS agent"/);
   assert.ok(!/Access review/i.test(page.replace(/Review access on passenger-records-db|cloud access review/gi, '')), 'no Access review wording left');
 });
 

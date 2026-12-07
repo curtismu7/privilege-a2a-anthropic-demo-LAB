@@ -96,9 +96,9 @@ describe("host: the page", () => {
   });
 
   test("switchTab clicks a tab only when it is not already selected", () => {
-    document.body.innerHTML = '<button id="tab-review" aria-selected="true"></button><button id="tab-aws" aria-selected="false"></button>';
+    document.body.innerHTML = '<button data-testid="nav-review" aria-current="page"></button><button data-testid="nav-aws"></button>';
     const host = createHost({}); const a = vi.fn(); const r = vi.fn();
-    document.getElementById("tab-aws").addEventListener("click", a); document.getElementById("tab-review").addEventListener("click", r);
+    document.querySelector('[data-testid="nav-aws"]').addEventListener("click", a); document.querySelector('[data-testid="nav-review"]').addEventListener("click", r);
     host.switchTab("review"); host.switchTab("aws"); expect(r).not.toHaveBeenCalled(); expect(a).toHaveBeenCalledTimes(1);
     host.dispose();
   });

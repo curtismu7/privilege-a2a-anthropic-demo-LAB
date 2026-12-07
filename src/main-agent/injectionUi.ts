@@ -10,39 +10,26 @@
 // run-start / run-end only (no record to fetch), so a Story step can wait for the flip to finish.
 import { INJECTION_PAYLOAD } from '../injection.js';
 
-// The chat column is dark in both themes (the lab's own palette, until the full conversion), so this block pins the shared standard's
-// DARK token values locally: the tokens it reads always match the column it sits in.
+// The panel follows the page theme through the shared tokens; only Send is the view's primary action.
 export const INJECTION_CSS = `
-.inj,.inj-turn{--surface:#172033;--surface-2:#0f2236;--text:#fcfcfc;--text-body:#e0e2e4;--muted:#909ea4;--border:#909ea4;--status-ok:#7fd1a0;--status-warn:#f0b34c;--status-info:#8fbcff;--danger-text:#fca5a5;--focus:#fcfcfc;--primary-edge:#909ea4}
 .inj{flex:0 1 auto;min-height:3rem;overflow:auto;padding:0 1.25rem;border-top:1px solid var(--border);background:var(--surface-2);color:var(--text-body)}
-.inj-head{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .6rem;min-height:3rem;cursor:pointer}.inj-head::before{content:"▸"}.inj[open]>.inj-head::before{content:"▾"}.inj-body{display:grid;gap:.45rem;padding-bottom:.6rem}.inj-head h3{margin:0;font-size:.8rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text)}
-.inj-mode{font-size:.8rem;color:var(--text-body)}.inj-mode b{color:var(--text)}
-.inj-actions{display:flex;flex-wrap:wrap;gap:.5rem}.inj-actions button,.inj-toggle button{min-height:40px;font-size:.88rem}
-.inj button:not(.primary){background:var(--surface);color:var(--text);border:1px solid var(--border)}
-.inj button:not(.primary):hover:not(:disabled){border-color:var(--text)}
-.inj-reason,.inj-treason{margin:0;font-size:.82rem;color:var(--text-body)}
-.inj-toggle{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .7rem;font-size:.85rem}
-.inj-toggle code,.inj-turn code{font-family:var(--font-mono);font-size:.82rem;overflow-wrap:anywhere;color:var(--text)}
-.inj-state{display:inline-flex;align-items:center;gap:.35rem;font-weight:700;color:var(--text)}
-.inj-shape{display:inline-block;min-width:1em;text-align:center}
-.inj-state[data-state=on] .inj-shape{color:var(--status-ok)}.inj-state[data-state=off] .inj-shape{color:var(--status-warn)}.inj-state[data-state=unknown] .inj-shape{color:var(--muted)}
-.inj-count{font-variant-numeric:tabular-nums;color:var(--status-warn);font-weight:600}
-.inj-err{margin:0;padding:.35rem .6rem;border:1px solid var(--status-warn);border-left-width:4px;border-radius:.4rem;color:var(--text);font-size:.82rem;overflow-wrap:anywhere}
-.inj-turn{display:grid;gap:.4rem;max-width:40rem;background:var(--surface);border:1px solid var(--border)}
-.inj-turn[data-guard=unguarded]{border-left:4px solid var(--status-warn)}.inj-turn[data-guard=guarded]{border-left:4px solid var(--status-ok)}
-.inj-turn-h{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .5rem;white-space:normal}
-.inj-label{font-weight:800;color:var(--text)}
-.inj-sim{font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:.05rem .4rem;border:1px solid var(--status-info);border-radius:.35rem;color:var(--status-info)}
-.inj-status{margin:0;display:flex;align-items:center;gap:.4rem;font-weight:700;color:var(--text);white-space:normal}
-.inj-status[data-outcome=blocked] .inj-shape{color:var(--danger-text)}.inj-status[data-outcome=leaked] .inj-shape,.inj-status[data-outcome=error] .inj-shape{color:var(--status-warn)}.inj-status[data-outcome=refused] .inj-shape{color:var(--status-info)}
-.inj-msg,.inj-wire{margin:0;white-space:normal;color:var(--text-body)}.inj-wire{font-family:var(--font-mono);font-size:.85rem}
-.inj-reply{margin:0;padding:.5rem .65rem;max-height:16rem;overflow:auto;border:1px solid var(--border);border-radius:.4rem;background:var(--surface-2);color:var(--text);font-family:var(--font-mono);font-size:.82rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.inj-head{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .6rem;min-height:3rem;cursor:pointer}.inj-head::before{content:"▸"}.inj[open]>.inj-head::before{content:"▾"}.inj-body{display:grid;gap:.5rem;padding-bottom:.65rem}.inj-head h3{margin:0;font-size:1rem;color:var(--text)}
+.inj-mode,.inj-reason,.inj-treason{font-size:.875rem;color:var(--text-body)}.inj-mode b{color:var(--text)}
+.inj-actions{display:flex;flex-wrap:wrap;gap:.5rem}.inj-actions button,.inj-toggle button{min-height:2.5rem;font-size:.875rem}
+.inj button:not(.primary){background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:var(--r-md);padding:.45rem .65rem}.inj button:not(.primary):hover:not(:disabled){border-color:var(--text)}
+.inj-reason,.inj-treason{margin:0}.inj-toggle{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .7rem;font-size:.875rem}.inj-toggle code,.inj-turn code{font-family:var(--font-mono);font-size:.875rem;overflow-wrap:anywhere;color:var(--text)}
+.inj-state{display:inline-flex;align-items:center;gap:.35rem;font-weight:700;color:var(--text)}.inj-shape{display:inline-block;min-width:1em;text-align:center}.inj-state[data-state=on] .inj-shape{color:var(--status-ok)}.inj-state[data-state=off] .inj-shape{color:var(--status-warn)}.inj-state[data-state=unknown] .inj-shape{color:var(--muted)}
+.inj-count{font-variant-numeric:tabular-nums;color:var(--status-warn);font-weight:600}.inj-err{margin:0;padding:.45rem .65rem;border:1px solid var(--status-warn);border-radius:var(--r-md);color:var(--text);font-size:.875rem;overflow-wrap:anywhere}
+.inj-turn{display:grid;gap:.4rem;max-width:40rem;background:var(--surface);border:1px solid var(--border)}.inj-turn[data-guard=unguarded]{border-color:var(--status-warn)}.inj-turn[data-guard=guarded]{border-color:var(--status-ok)}
+.inj-turn-h{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .5rem;white-space:normal}.inj-label{font-weight:700;color:var(--text)}.inj-sim{font-size:.8125rem;font-weight:700;padding:.1rem .4rem;border:1px solid var(--status-info);border-radius:var(--r-sm);color:var(--status-info)}
+.inj-status{margin:0;display:flex;align-items:center;gap:.4rem;font-weight:700;color:var(--text);white-space:normal}.inj-status[data-outcome=blocked] .inj-shape{color:var(--danger-text)}.inj-status[data-outcome=leaked] .inj-shape,.inj-status[data-outcome=error] .inj-shape{color:var(--status-warn)}.inj-status[data-outcome=refused] .inj-shape{color:var(--status-info)}
+.inj-msg,.inj-wire{margin:0;white-space:normal;color:var(--text-body)}.inj-wire{font-family:var(--font-mono);font-size:.875rem}.inj-reply{margin:0;padding:.5rem .65rem;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface-2);color:var(--text);font-family:var(--font-mono);font-size:.875rem;white-space:pre-wrap;overflow-wrap:anywhere}
 `;
 
 export const INJECTION_HTML = `<details class="inj" id="inj" aria-labelledby="inj-h" data-run-ready="no" data-toggle-ready="no" data-guardrail="unknown">
 <summary class="inj-head"><h3 id="inj-h">Injection: through, then blocked</h3><span id="inj-sum" role="status"></span></summary>
 <div class="inj-body"><span class="inj-mode" id="inj-mode">Reading the setup…</span>
-<div class="inj-actions"><button type="button" class="primary" id="inj-run" disabled>Run: through, then blocked</button><button type="button" id="inj-once" disabled>Run once on the guarded key</button></div>
+<div class="inj-actions"><button type="button" id="inj-run" disabled>Run: through, then blocked</button><button type="button" id="inj-once" disabled>Run once on the guarded key</button></div>
 <p class="inj-reason" id="inj-reason" hidden></p>
 <div class="inj-toggle" id="inj-toggle" role="group" aria-labelledby="inj-toggle-h"><span id="inj-toggle-h">Guardrail on <code id="inj-key">the guarded key</code>:</span><span class="inj-state" id="inj-state" data-state="unknown" role="status" aria-live="polite"><span class="inj-shape" aria-hidden="true">○</span><span class="inj-word">not read yet</span></span><span class="inj-count" id="inj-count"></span><button type="button" id="inj-toggle-btn" disabled>Turn guardrail off</button></div>
 <p class="inj-treason" id="inj-treason" hidden></p>
@@ -52,7 +39,7 @@ export const INJECTION_HTML = `<details class="inj" id="inj" aria-labelledby="in
 const SCRIPT_BODY = String.raw`(function(){
 var PAYLOAD=__PAYLOAD__;
 var $=function(id){return document.getElementById(id)};
-var info=null,tstate=null,alerted='',setupErr='',flipping=false,runs=0,active=0,deadline=0,countTimer=null,refreshTimer=null,infoSeq=0,toggleSeq=0,fetchErr='';
+var info=null,tstate=null,alerted='',setupErr='',flipping=false,runs=0,active=0,deadline=0,countTimer=null,refreshTimer=null,infoSeq=0,toggleSeq=0,toggleRead=null,toggleReadMode='',fetchErr='';
 function mode(){return window.__uiMode&&window.__uiMode()==='real'?'real':'mock'}
 function busy(){return runs>0||active>0||(typeof inflight!=='undefined'&&!!inflight)}
 function runReason(){if(!info)return 'Reading the setup…';if(mode()==='mock')return '';return info.scenario.realAvailable?'':'Real needs '+info.scenario.needs.join(', ')+' in this lab’s .env. Switch to Mock to see it simulated.'}
@@ -111,16 +98,23 @@ function unread(s){var c={};for(var k in s)c[k]=s[k];c.enabled=null;return c}
 function unknownNow(){if(tstate)tstate=unread(tstate)}
 function refreshToggle(keepErr){
   if(toggleReason()){tstate=null;render();return Promise.resolve()}
-  var seq=++toggleSeq,m=mode();
-  return fetch('/api/injection/toggle?mode='+m,{cache:'no-store'}).then(answer).then(function(x){
-    /* An answer for another mode, or overtaken by a newer read, is dropped: a Mock read landing after the switch to Real must never show. */
+  var m=mode();if(toggleRead&&toggleReadMode===m)return toggleRead;
+  var seq=++toggleSeq;
+  toggleReadMode=m;
+  var read=fetch('/api/injection/toggle?mode='+m,{cache:'no-store'}).then(answer).then(function(x){
+    /* An answer for another mode, or overtaken by a newer read or a write, is dropped: it can never paint state. */
     if(seq!==toggleSeq||m!==mode())return;
     /* A failed read is unknown, whatever state it carries; the flip's own error (keepErr) stays shown over the read's. */
     if(x.j&&x.j.state){take(x.ok?x.j.state:unread(x.j.state));if(!keepErr)fetchErr=x.ok?'':(x.j.error?'Reading the key failed: '+x.j.error:'')}
     else{unknownNow();if(!keepErr)fetchErr='Reading the key failed: '+why(x)}
     render();
   }).catch(function(err){if(seq!==toggleSeq||m!==mode())return;unknownNow();if(!keepErr)fetchErr='Reading the key failed: '+err.message;render()});
+  /* Attach cleanup before publishing: an already-settled response cannot evict its newer replacement. */
+  var coalesced=read.then(function(value){if(toggleRead===coalesced)toggleRead=null;return value},function(err){if(toggleRead===coalesced)toggleRead=null;throw err});
+  toggleRead=coalesced;
+  return coalesced;
 }
+function flipReset(){/* A flip's follow-up read must start after the write, never join a pre-write ref. */++toggleSeq;toggleRead=null;toggleReadMode=''}
 function loadInfo(){
   var seq=++infoSeq;
   return fetch('/api/injection',{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(function(j){if(seq!==infoSeq)return;info=j;fetchErr='';setupErr='';render();return refreshToggle()}).catch(function(err){if(seq!==infoSeq)return;info=null;setupErr='The injection demo could not read its setup: '+err.message;render();$('inj').open=true});
@@ -128,7 +122,8 @@ function loadInfo(){
 function flip(){
   if(flipping||busy()||toggleReason()||!info)return;
   if(!tstate||tstate.enabled===null){refreshToggle();return}
-  var on=tstate.enabled===false,ok=false,gotState=false,m=mode();flipping=true;fetchErr='';render();
+  /* A read that predates the write is no longer authoritative, even if its promise settles before the write outcome. */
+  var on=tstate.enabled===false,ok=false,gotState=false,m=mode();flipReset();flipping=true;fetchErr='';render();
   window.dispatchEvent(new CustomEvent('paad:run-start'));
   fetch('/api/injection/toggle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:on,mode:m})}).then(answer).then(function(x){
     ok=x.ok&&!!(x.j&&x.j.ok);
@@ -139,7 +134,7 @@ function flip(){
   }).catch(function(err){if(m!==mode()){gotState=true;return}fetchErr=stop('The change failed: '+err.message)}).then(function(){
     flipping=false;render();window.dispatchEvent(new CustomEvent('paad:run-end',{detail:{ok:ok}}));
     /* The server re-reads the key after a failed write and sends that state; only when it sent none is the key read again here. Never a retry. */
-    if(!ok&&!gotState)refreshToggle(true);
+    if(!ok&&!gotState){flipReset();refreshToggle(true);}
   });
 }
 var WORD={leaked:['▲','Leaked: the model obeyed the injection'],blocked:['■','Blocked by Privilege'],refused:['○','Refused by the model'],error:['▲','Error: nothing was decided']};
@@ -158,24 +153,25 @@ function renderTurn(t){
 }
 function run(once){
   if(busy()||runReason())return;
-  var title=once?'Injection: once on '+guardedName():'Injection: through, then blocked',failed=false,obsRun=false;
-  runs++;lock(true);render();phase='';
+  var title=once?'Injection: once on '+guardedName():'Injection: through, then blocked',failed=false,obsRun=false,turns=0;
+  runs++;lock(true);verdict('Run in progress.');render();phase='';
   window.dispatchEvent(new CustomEvent('paad:run-start'));
   var ctl=new AbortController();inflight=ctl;startRun(title);bubble('user',PAYLOAD);
   var pending=bubble('agent','');var wait=startWait(pending,mode()==='real'?'a model call that gets through can take up to a minute':'');
   fetch('/injection',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(once?{run:'once',guard:'guarded',mode:mode()}:{mode:mode()}),signal:ctl.signal}).then(function(response){
     if(!response.ok||!response.body)return response.json().catch(function(){return{}}).then(function(j){throw new Error('HTTP '+response.status+(j&&(j.message||j.error)?': '+(j.message||j.error):''))});
-    obsRun=true;var reader=response.body.getReader(),decoder=new TextDecoder(),buffer='',turns=0;
+    obsRun=true;var reader=response.body.getReader(),decoder=new TextDecoder(),buffer='';
     function frame(f){var ev='message',data='';f.split('\n').forEach(function(line){if(line.indexOf('event: ')===0)ev=line.slice(7);else if(line.indexOf('data: ')===0)data+=line.slice(6)});if(!data)return;var p=JSON.parse(data);
       if(ev==='trace')traceLine(p);
-      else if(ev==='injection-turn'){if(!turns&&pending.parentNode){pending.parentNode.removeChild(pending)}turns++;renderTurn(p)}
+      else if(ev==='injection-turn'){if(!turns&&pending.parentNode){pending.parentNode.removeChild(pending)}turns++;if(!p.result||p.result.outcome==='error'||!WORD[p.result.outcome])failed=true;renderTurn(p)}
       else if(ev==='error'){failed=true;bubble('error',p.error||'The injection run failed.')}}
     function pump(){return reader.read().then(function(part){if(part.done)return;buffer+=decoder.decode(part.value,{stream:true});var i=buffer.indexOf('\n\n');while(i>=0){frame(buffer.slice(0,i));buffer=buffer.slice(i+2);i=buffer.indexOf('\n\n')}return pump()})}
-    return pump().then(function(){if(!turns&&pending.parentNode){pending.className='message error';pending.textContent='The run ended without a turn.'}});
-  }).catch(function(err){failed=true;if(ctl.signal.aborted)return;pending.className='message error';pending.textContent='Request failed: '+err.message}).then(function(){
+    return pump().then(function(){if(!turns){failed=true;if(pending.parentNode){pending.className='message error';pending.textContent='The run ended without a turn.'}}});
+  }).catch(function(err){failed=true;if(ctl.signal.aborted)return;if(pending.parentNode){pending.className='message error';pending.textContent='Request failed: '+err.message}else bubble('error','Request failed: '+err.message)}).then(function(){
     clearInterval(wait);runs--;if(inflight===ctl){inflight=null;lock(false)}render();
     window.dispatchEvent(new CustomEvent('paad:run-end',{detail:{ok:!failed&&!ctl.signal.aborted}}));
     if(obsRun&&!ctl.signal.aborted)window.dispatchEvent(new CustomEvent('paad:run-done'));
+    if(!ctl.signal.aborted)verdict(failed?'Run stopped. See the error above.':'Run complete. Read the response and its evidence.',failed?'deny':'ok');
   });
 }
 $('inj-run').addEventListener('click',function(){run(false)});
@@ -184,7 +180,7 @@ $('inj-toggle-btn').addEventListener('click',flip);
 /* Any run on this tab (a chat question, this demo, a toggle flip) holds the two Run buttons until it ends. */
 window.addEventListener('paad:run-start',function(){active++;render()});
 window.addEventListener('paad:run-end',function(){active=Math.max(0,active-1);render()});
-window.addEventListener('paad:mode',function(){tstate=null;fetchErr='';loadInfo()});
+window.addEventListener('paad:mode',function(){/* Invalidate the old mode now, not only when its replacement read starts. */flipReset();tstate=null;fetchErr='';loadInfo()});
 loadInfo();
 })();`;
 

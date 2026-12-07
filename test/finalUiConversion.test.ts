@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
+import { clearConversation } from '../src/main-agent/conversations.js';
 import { renderPage } from '../src/main-agent/ui.js';
 
 const page = renderPage();
@@ -18,7 +19,8 @@ test('the served page inlines the exact current shared stylesheet, followed by s
 });
 
 test('the old inline palette and simulation banner are gone; status has one persistent live region', () => {
-  assert.doesNotMatch(page, /--bg:\s*#fcfcfc|background:#10131b|#8976ef|#9888ff/);
+  const lab = page.slice(page.indexOf('<style id="lab-ui">'), page.indexOf('<style id="jsonpane-css">'));
+  assert.doesNotMatch(lab, /--(?:bg|surface|panel|card|th-bg|control-bg|muted)\s*:|background:#10131b|#8976ef|#9888ff/);
   assert.doesNotMatch(page, /class="banner"|status-strip \.banner/);
   assert.match(page, /id="run-verdict" role="status"/);
 });
@@ -26,12 +28,12 @@ test('the old inline palette and simulation banner are gone; status has one pers
 test('ShellBar owns the whole header and the page retains its h1 and three panel owners', () => {
   assert.match(page, /^<div id="shell-bar-root"><\/div>/m);
   assert.doesNotMatch(page, /<header class="shell-bar">|role="tablist"/);
-  assert.match(page, /<h1>[^<]*A2A with remote agents<\/h1>/);
+  assert.match(page, /<h1 class="page-title">A2A with remote agents<\/h1>/);
   for (const tab of ['review', 'aws', 'bedrock']) assert.match(page, new RegExp(`id="panel-${tab}"[^>]*aria-labelledby="nav-${tab}"`));
 });
 
 test('the page uses the shared PingSpinner markup rather than an inlined base64 copy', () => {
-  assert.match(page, /data-testid="ping-spinner"/);
+  assert.match(page, /setAttribute\('data-testid','ping-spinner'\)/);
   assert.match(page, /\/branding\/ping-logo\.png/);
   assert.doesNotMatch(page, /data:image\/png;base64/);
 });
@@ -46,4 +48,18 @@ test('Reset asks the server to clear this conversation as well as clearing the p
   const reset = page.slice(page.indexOf('function resetAll(){'), page.indexOf('function lock(on)'));
   assert.match(reset, /fetch\('\/chat\/reset'|fetch\('\/conversations\/reset'/);
   assert.match(reset, /sessionId/);
+});
+
+test('server Reset deletes the selected conversation and its vertical histories, never another visitor', () => {
+  const turn = { role: 'user' as const, content: 'a previous turn' };
+  const conversations = new Map([
+    ['selected', [turn]],
+    ['selected:airlines', [turn]],
+    ['selected-longer', [turn]],
+    ['another', [turn]],
+  ]);
+  assert.equal(clearConversation(conversations, 'selected'), 2);
+  assert.deepEqual([...conversations.keys()], ['selected-longer', 'another']);
+  assert.equal(clearConversation(conversations, 'not-started'), 0);
+  assert.deepEqual([...conversations.keys()], ['selected-longer', 'another']);
 });

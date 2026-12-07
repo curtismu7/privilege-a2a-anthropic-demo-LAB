@@ -32,7 +32,7 @@ test('shelfInfo trims the trailing slash and is null when nothing is configured'
 test('the Shelf button is the shared top menu link, built by the island from /api/shelf', () => {
   const html = renderPage();
   assert.ok(!html.includes("fetch('/api/shelf'"), 'no hand-written shelf button in the page');
-  assert.match(html, /<div id="top-menu-root"><\/div>/);
+  assert.match(html, /<div id="shell-bar-root"><\/div>/);
   const shell = readFileSync(new URL('../web/src/Shell.jsx', import.meta.url), 'utf8');
   assert.match(shell, /fetch\("\/api\/shelf"/);
   assert.match(shell, /shelfUrl=\{shelfUrl \|\| undefined\}/);

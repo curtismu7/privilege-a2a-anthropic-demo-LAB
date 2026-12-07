@@ -44,7 +44,7 @@ export const REEL_CSS = `
 .reel-sec{margin:0 0 1.1rem}
 .reel-sec__h{margin:0 0 .4rem;font-size:1rem;color:var(--text)}
 .reel__p{margin:0 0 .4rem;font-size:.9375rem}
-.reel__pre{margin:0;padding:.6rem .7rem;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-family:var(--font-mono);font-size:.9375rem;white-space:pre-wrap;overflow-wrap:anywhere;max-height:18rem;overflow:auto}
+.reel__pre{margin:0;padding:.6rem .7rem;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-family:var(--font-mono);font-size:.9375rem;white-space:pre-wrap;overflow-wrap:anywhere;overflow-wrap:anywhere}
 .reel__table{width:100%;border-collapse:collapse;font-size:.9375rem}
 .reel__table th,.reel__table td{padding:.4rem .6rem;border:1px solid var(--border);text-align:left;vertical-align:top}
 .reel__table th{background:var(--surface-2);color:var(--text);font-weight:700}

@@ -31,12 +31,14 @@ test('the chat never starts empty: the concierge greets on load and after Reset,
   assert.ok(reset.indexOf("messages.textContent=''") < reset.indexOf('greet()'), 'Reset clears, then greets');
 });
 
-test('the shell bar wraps at 600px and the top menu may shrink to the screen, so a 360px phone does not scroll sideways', () => {
+test('the shared ShellBar owns one non-wrapping row and the phone sheet; lab CSS does not restyle its kit', () => {
   const css = readFileSync(new URL('../web/src/shell.css', import.meta.url), 'utf8');
-  assert.match(css, /\.shell-bar \{[^}]*flex-wrap: wrap/);
-  assert.match(css, /\.shell-bar \.top-menu \{ max-width: 100%; \}/);
-  assert.match(css, /@media \(max-width: 600px\)/);
-  assert.match(readFileSync(new URL('../web/src/top-menu/top-menu.css', import.meta.url), 'utf8'), /\.top-menu__row \{[^}]*flex-wrap: wrap/);
+  for (const selector of ['.shell-bar{', '.shell-bar {', '.top-menu', '.tbtn', '.seg', '.sheet', '.pop']) assert.ok(!css.includes(selector), selector);
+  const kit = readFileSync(new URL('../web/src/top-menu/top-menu.css', import.meta.url), 'utf8');
+  assert.match(kit, /\.shell-bar--std \.shell-bar__in\s*\{[^}]*flex-wrap:\s*nowrap/);
+  const shared = readFileSync(new URL('../standalone-ui.css', import.meta.url), 'utf8');
+  assert.match(shared, /\.sheet\s*\{[^}]*display:\s*grid/);
+  assert.match(shared, /\.sheet__nav a\s*\{[^}]*min-height:\s*44px/);
 });
 
 test('the recorded take never reads the greeting as an answer: a failed run leaves an error message, not a second agent message', () => {
