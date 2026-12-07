@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events';
 import type { RequestOptions } from 'node:https';
 import { mock, test } from 'node:test';
 
-import {
+import { ADMIN_TIMEOUT_MS,
   adminTransport, allowListError, createInjectionToggle, mockBackend, REARM_MS, realBackend, TOGGLE_FIELD, toggleSettings,
   type AdminTransport, type ToggleSettings,
 } from '../src/injectionToggle.js';
@@ -254,4 +254,8 @@ test('Real: the tenant shape is required; a flat object or another key name writ
     assert.deepEqual(writes, []);
     toggle.dispose();
   }
+});
+
+test('the admin timeout allows for a slow console (a 10 s limit cut off a write that landed, live)', () => {
+  assert.ok(ADMIN_TIMEOUT_MS >= 30_000 && ADMIN_TIMEOUT_MS < REARM_MS);
 });

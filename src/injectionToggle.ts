@@ -9,6 +9,8 @@ import { request as httpsRequest } from 'node:https';
 
 export const TOGGLE_FIELD = 'AIGuardConfig.Detectors.webhook';
 export const REARM_MS = 120_000;
+/** The console can take 10-25 s to answer a key read or write (measured live 2026-12-07: a 10 s limit cut off a write that landed). */
+export const ADMIN_TIMEOUT_MS = 45_000;
 /** Keys this server will never write, whatever .env says: the shared llama.cpp key is used by AI-DEMO2 core and other labs. */
 const NEVER_TOGGLE = new Set(['llama.cpp']);
 /** The naming convention's shape for a lab key (AI-DEMO2 privilege/NAMING-CONVENTION.md). */
@@ -63,7 +65,7 @@ export type AdminTransport = (method: 'GET' | 'PUT', path: string, body?: string
 
 type RequestImpl = typeof httpsRequest;
 /** node:http(s) rather than fetch, so the TLS server name and the Host header can differ from the address dialled. */
-export function adminTransport(settings: ToggleSettings, impls: { http?: RequestImpl; https?: RequestImpl } = {}, timeoutMs = 10_000): AdminTransport {
+export function adminTransport(settings: ToggleSettings, impls: { http?: RequestImpl; https?: RequestImpl } = {}, timeoutMs = ADMIN_TIMEOUT_MS): AdminTransport {
   const base = new URL(settings.adminUrl);
   const impl = base.protocol === 'http:' ? impls.http ?? (httpRequest as unknown as RequestImpl) : impls.https ?? httpsRequest;
   return (method, path, body) => new Promise<AdminResponse>((resolve, reject) => {
