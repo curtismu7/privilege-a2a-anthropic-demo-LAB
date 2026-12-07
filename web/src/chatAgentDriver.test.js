@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { JSDOM } from "jsdom";
 import { INJECTION_HELP_TEXT, renderPage } from "../../src/main-agent/ui.ts";
 import { AWS_INTRO } from "../../src/main-agent/awsTab.ts";
+import { AIRLINE } from "../../src/vendor/cast.js";
 
 const page = renderPage();
 const MAIN = page.slice(page.indexOf('<main id="panel-review"'), page.indexOf("</main>") + "</main>".length);
@@ -36,7 +37,7 @@ function stubFetch({ hold = false, frames: given } = {}) {
 
 let pendingFetch = null;
 function load() {
-  const dom = new JSDOM(`<!doctype html><body><div class="status-strip"><span class="banner">SIMULATED: a local simulation.</span><span id="mode"></span><span id="model"></span><span id="worker"></span></div>${MAIN}<details id="run-obs-drawer"></details></body>`, { runScripts: "outside-only", url: "http://localhost/" });
+  const dom = new JSDOM(`<!doctype html><body>${MAIN}<details id="run-obs-drawer"></details></body>`, { runScripts: "outside-only", url: "http://localhost/" });
   win = dom.window; document = win.document;
   win.fetch = pendingFetch; win.TextDecoder = TextDecoder; win.jsonPaneIfJson = () => {};
   win.eval(CHAT_SCRIPT);
@@ -57,7 +58,7 @@ describe("the concierge greets the visitor", () => {
     expect($("messages").children).toHaveLength(1);
     const text = g.textContent;
     expect(text).toMatch(/access-review concierge/);
-    expect(text).toMatch(/AirGuard Airlines/);
+    expect(text).toContain(AIRLINE.name);
     expect(text).toMatch(/fictional/);
     expect(text).toMatch(/analyst agent/);
     expect(text).toMatch(/A2A/);
@@ -162,21 +163,15 @@ describe("a question back from the concierge is an agent turn that runs nothing"
   });
 });
 
-// The status strip says what the current mode runs: /status answers for the mode, and the page reads it again after every switch, so Mock never says LIVE.
-describe("the status strip follows the mode", () => {
-  test("a LIVE banner from Real goes back to SIMULATED when the header switches to Mock", async () => {
-    const answers = [{ viaGateway: true, mode: "x", mainModel: "m", bearerOnA2A: true, awsAgent: { simulated: false } }, { viaGateway: false, mode: "Mock: no model call", mainModel: "simulated", bearerOnA2A: false, awsAgent: { simulated: true } }];
-    let calls = 0;
-    pendingFetch = vi.fn(async (url) => { if (url === "/status") { const a = answers[Math.min(calls, 1)]; calls += 1; return { ok: true, json: async () => a }; } throw new Error("no run here"); });
+// The shared ShellBar and mode modal own the mode display. The page carries no retired simulation banner or model pills.
+describe("mode display belongs to the shared shell", () => {
+  test("switching modes never recreates the removed simulation banner", async () => {
     load(); await settle();
-    const banner = document.querySelector(".status-strip .banner");
-    expect(banner.dataset.state).toBe("live");
-    expect(banner.textContent).toMatch(/^LIVE/);
+    expect(document.querySelector(".status-strip .banner")).toBeNull();
+    expect(document.getElementById("model")).toBeNull();
+    expect(document.getElementById("worker")).toBeNull();
+    win.dispatchEvent(new win.CustomEvent("paad:mode", { detail: { mode: "real" } })); await settle();
     win.dispatchEvent(new win.CustomEvent("paad:mode", { detail: { mode: "mock" } })); await settle();
-    expect(calls).toBe(2);
-    expect(banner.dataset.state).toBeUndefined();
-    expect(banner.textContent).toBe("SIMULATED: a local simulation.");
-    expect($("model").textContent).toBe("simulated");
-    expect($("worker").textContent).toBe("A2A local");
+    expect(document.querySelector(".status-strip .banner")).toBeNull();
   });
 });

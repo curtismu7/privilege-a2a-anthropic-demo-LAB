@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { MOCK_CASES, caseFor, chatPath } from '../src/mockChat.js';
+import { findRetiredNames } from '../src/vendor/cast.js';
 import { simulatedRunFor } from '../src/storyReplay.js';
 import { TRY_ONE } from '../src/main-agent/ui.js';
 // @ts-expect-error plain JavaScript data
@@ -79,7 +80,7 @@ test('simulated runs: each case is labelled simulated, built from the lab data, 
   for (const c of MOCK_CASES) assert.match(run(c.id), /simulated/);
   assert.match(run('resource'), /content_blocked/);
   assert.match(run('carol'), /\[REDACTED:pii\]/);
-  assert.equal(/contractor\.airguard\.example/.test(run('carol')), false, 'her email is redacted, not shown');
+  assert.equal(/contractor\.pingair\.example/.test(run('carol')), false, 'her email is redacted, not shown');
   assert.match(run('carol'), /list_entitlements/);
   assert.match(run('erin'), /offboarding/);
   assert.match(run('erin'), /flight-manifest-exports/);
@@ -94,6 +95,7 @@ test('simulated runs: public-safe (no real host, key, id or email) and read by t
     const text = JSON.stringify(run);
     assert.equal(/ping-devops|\.local\b|sk-ant|mcpgw|@[a-z0-9.-]+\.(example|com)|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(text), false, `${c.id} public-safe`);
     assert.match(text, /gateway\.example/);
+    assert.deepEqual(findRetiredNames(text), []);
     const notes = run.steps.filter(s => s.event === 'trace').flatMap(s => notesFor(s.payload as never, 0).map(n => `${n.layer}:${n.outcome}`));
     assert.ok(notes.includes(c.id === 'resource' ? 'privilege:blocked' : 'resource:allowed'), `${c.id}: ${notes.join(', ')}`);
   }
