@@ -176,6 +176,17 @@ function sendSse(res: Response, event: string, payload: unknown): void {
   if (!res.destroyed) res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
 }
 
+export function httpStatusOf(error: unknown): number | undefined {
+  if (error instanceof Anthropic.APIError) return error.status;
+  if (error && typeof error === 'object') {
+    const candidates = Array.isArray(error) ? error : [error, (error as { errors?: unknown }).errors, (error as { cause?: unknown }).cause];
+    for (const candidate of candidates) {
+      if (candidate && typeof candidate === 'object' && typeof (candidate as { status?: unknown }).status === 'number') return (candidate as { status: number }).status;
+    }
+  }
+  return undefined;
+}
+
 function messageError(error: unknown): string {
   if (error instanceof Anthropic.APIConnectionError) return `Could not connect to the model provider or Privilege: ${error.message}`;
   if (error instanceof Anthropic.RateLimitError) return `Anthropic request was rate limited: ${error.message}`;
@@ -568,7 +579,7 @@ app.post('/chat', async (req: Request, res: Response) => {
           rawSourceTexts.push(...toolOutputs);
         } catch (error) {
           const detail = messageError(error);
-          sendSse(res, 'trace', { ...withLabels({ from: MAIN, to: 'analyst' }, profile), kind: 'error', text: 'A2A delegation failed', detail, at: at() });
+          sendSse(res, 'trace', { ...withLabels({ from: MAIN, to: 'analyst' }, profile), kind: 'error', text: 'A2A delegation failed', detail, ...(httpStatusOf(error) !== undefined ? { wire: { status: httpStatusOf(error) } } : {}), at: at() });
           results.push({ type: 'tool_result', tool_use_id: call.id, content: detail, is_error: true });
         }
       }
@@ -608,7 +619,7 @@ app.post('/chat', async (req: Request, res: Response) => {
   } catch (error) {
     if (!abort.signal.aborted) {
       const detail = messageError(error);
-      sendSse(res, 'trace', { kind: 'error', text: 'Agent request failed', detail, at: at() });
+      sendSse(res, 'trace', { kind: 'error', text: 'Agent request failed', detail, ...(httpStatusOf(error) !== undefined ? { wire: { status: httpStatusOf(error) } } : {}), at: at() });
       sendSse(res, 'error', { error: detail });
     }
   } finally {

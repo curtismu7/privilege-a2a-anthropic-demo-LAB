@@ -44,7 +44,7 @@ test('Reset aborts AWS and clears its response, trace, reel, flow and typed ques
     init?.signal?.addEventListener('abort', () => reject(new dom.window.DOMException('Aborted', 'AbortError')));
   }) : new Response(JSON.stringify({ awsAgent: { simulated: true } })));
   dom = loaded.dom;
-  dom.window.Reel = { attach: () => ({ clear() {}, add() {} }) };
+  dom.window.Reel = { attach: () => ({ clear() {}, add() {} }), close() {} };
   const events: Array<{ type: string; ok?: boolean }> = [];
   for (const type of ['paad:run-start', 'paad:run-end', 'paad:run-done']) {
     dom.window.addEventListener(type, event => { events.push({ type, ok: (event as CustomEvent<{ ok?: boolean }>).detail?.ok }); });
@@ -115,6 +115,28 @@ test('the intentional 401 refusal stays red but is a completed run for Story', a
   assert.deepEqual(JSON.parse(requestBody), { message: question, refusal: true });
   host.dispose();
   dom.window.close();
+});
+
+test('live 400, 401, 403 and 429 HTTP responses are red completed refusals on every AWS entry point', async () => {
+  for (const status of [400, 401, 403, 429]) {
+    for (const refusal of [false, true]) {
+      const body = `event: trace\ndata: ${JSON.stringify({ kind: 'error', text: 'Refused', detail: `HTTP ${status}: no`, wire: { status } })}\n\nevent: error\ndata: ${JSON.stringify({ error: `HTTP ${status}: no` })}\n\n`;
+      const { dom } = await load(async url => url === '/aws-agent'
+        ? new Response(body, { status: 200 })
+        : new Response(JSON.stringify({ awsAgent: { simulated: false } })));
+      await new Promise(resolve => setTimeout(resolve, 5));
+      let ended: boolean | undefined;
+      dom.window.addEventListener('paad:run-end', event => { ended = (event as CustomEvent<{ ok: boolean }>).detail.ok; });
+      if (refusal) (dom.window.document.querySelector('#aws-refuse') as HTMLButtonElement).click();
+      else formSubmit(dom, 'Question');
+      await wait();
+      assert.equal(ended, true, `${status} refusal from request=${refusal}`);
+      assert.match(dom.window.document.querySelector('#aws-answer')!.className, /is-error/);
+      assert.match(dom.window.document.querySelector('#aws-s-gateway')!.textContent, new RegExp(`refused \\(HTTP ${status}\\)`));
+      assert.equal(dom.window.document.querySelector('#aws-s-aws')!.textContent, 'not reached');
+      dom.window.close();
+    }
+  }
 });
 
 test('an empty AWS answer and a post-turn stream error are failed runs', async () => {

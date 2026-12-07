@@ -1,6 +1,6 @@
 # Final UI review fixes spec
 
-**Status:** implemented; focused regressions are green, while final full-suite, browser/Story/take and exact-head independent review are pending, 2026-12-07. **Owner:** curtismu7. **Tier:** 2.
+**Status:** implemented; full suite, focused regressions, browser, dark/light Story, Play-for-me and take rehearsal are green. Exact-head independent reviews are pending, 2026-12-07. **Owner:** curtismu7. **Tier:** 2.
 
 ## Goal
 
@@ -55,6 +55,14 @@ No vendored edits, Real provider changes, injection toggle/key changes, new depe
 2. A refusal in chat's structured trace for an expected HTTP 400/401/403/429 gateway result is a completed request with a red stopped response, so a gateway-blocked demo does not stop Story. The UI does not infer a refusal from error-message text or treat an unqualified error as completed. `test/chatStreamUi.test.ts` covers this outcome.
 3. A `paad:mode` change immediately invalidates the previous mode's pending toggle read, before the replacement setup request returns. Invalidate pre-write reads when a flip that will issue a request begins, not only after a failed write. An obsolete read settling late cannot become the current cache entry or overwrite newer returned state; the follow-up read remains single and the failed write is never retried. A same-mode read coalesces with identity-owned cleanup. `test/injectionStreamUi.test.ts` exercises immediate invalidation and both delayed-response orderings. There is no change to the server's injection or re-arm behavior.
 4. Real's mode-pop-up wording distinguishes locally routed `/a2a` hops from those configured through the AI Gateway. It does not claim every direct-provider setup routes A2A through the gateway.
+
+## 2026-12-07 refusal status and Reset-dialog repairs
+
+1. Preserve the HTTP status at the A2A transport boundary and in `/chat` provider/A2A refusal traces. Expected 400/401/403/429 refusals are visibly red completed runs; transport, 5xx, stream and empty-response failures remain failed runs. The decision uses structured status, not an error-message guess.
+2. AWS refusal buttons and ordinary questions use the same status classification. Story's `paad:run-end`/`paad:run-done` semantics stay intact.
+3. Start over closes an open evidence-dialog backdrop on chat, AWS or Bedrock and clears the relevant evidence. No vendored Reel change.
+4. Desktop chat retains at least 12 rem of transcript and does not shrink its prompt cards. Real-browser geometry, not CSS assertion alone, is the acceptance evidence.
+5. `test/refusalRun.test.ts`, `test/refusalTrace.test.ts` and `test/resetReelDialog.test.ts` exercise loopback Real/stub integrations and the actual Reset dialogs. The latest focused selection passes 35/35 and the full suite passes 458 Node + 8 brand + 267 web = 733 tests.
 
 ## Conflict recorded
 

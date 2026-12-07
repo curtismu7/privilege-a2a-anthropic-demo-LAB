@@ -240,7 +240,7 @@ function apply(s){
 var DEFAULTS={provider:c.provider.value,iam:c.iam.checked,role:c.role.value,ext:c.ext.value,guard:c.guard.checked,failClosed:c.failClosed.checked,reachable:c.reachable.checked};
 buttons.forEach(function(b){b.addEventListener('click',function(){var s=SCENARIOS[b.getAttribute('data-scenario')];if(!s||inflight)return;apply(s);run(s.q)})});
 form.addEventListener('submit',function(e){e.preventDefault();if(inflight)return;var t=input.value;if(!t.trim())return;input.value='';run(t)});
-window.addEventListener('paad:reset',function(){if(inflight){inflight.abort();inflight=null}busy(false);clearView();apply(DEFAULTS);c.upstream.value='';var li=document.createElement('li');li.className='aws__empty';li.textContent=EMPTY;trace.appendChild(li);input.value=''});
+window.addEventListener('paad:reset',function(){if(inflight){inflight.abort();inflight=null}if(window.Reel)window.Reel.close();busy(false);clearView();apply(DEFAULTS);c.upstream.value='';var li=document.createElement('li');li.className='aws__empty';li.textContent=EMPTY;trace.appendChild(li);input.value=''});
 })();`;
 
 /** The scenarios as page data, read by the script above (window.BEDROCK_SCENARIOS). `<` is escaped so the data cannot close its script element. */

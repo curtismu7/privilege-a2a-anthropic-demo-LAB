@@ -7,7 +7,10 @@ import { renderPage } from '../src/main-agent/ui.js';
 const html = renderPage();
 
 test('the input sits directly under the messages, above the prompt lists and the injection panel', () => {
-  assert.match(html, /<div id="messages"><\/div><form id="form">/);
+  const form = html.indexOf('<form id="form">');
+  assert.ok(form > html.indexOf('<div id="messages"'));
+  assert.ok(form < html.indexOf('<div class="prompts"'));
+  assert.ok(form < html.indexOf('id="inj-toggle"'));
 });
 
 test('the injection panel is closed until opened', () => {
@@ -15,8 +18,14 @@ test('the injection panel is closed until opened', () => {
   assert.doesNotMatch(INJECTION_HTML.split('>')[0]!, /\sopen\b/);
 });
 
-test('the page scrolls instead of squeezing the chat into the window', () => {
-  assert.doesNotMatch(html, /body\{margin:0;height:100vh/);
-  assert.match(html, /main\{flex:none;height:max\(46rem,/);
-  assert.match(html, /#messages\{flex:1 1 11rem;min-height:12rem/);
+test('the chat keeps the answer in view without pushing its answer controls out of reach', () => {
+  assert.match(html, /@media\(min-width:851px\)\{#panel-review\{[^}]*\}#chat\{height:calc\(100vh - 14rem\);overflow-y:auto/);
+  assert.match(html, /#messages\{flex:1 1 8rem;min-height:12rem;overflow:auto/);
+  assert.match(html, /\.prompts\{[^}]*flex:none/);
+  assert.match(html, /if\(pending.isConnected\)messages.scrollTop\+=pending.getBoundingClientRect\(\).top/);
+});
+
+test('the phone lays the two columns out without a fixed-height page', () => {
+  assert.match(html, /@media\(max-width:850px\)\{body\{height:auto;min-height:100vh/);
+  assert.match(html, /@media\(max-width:850px\)\{body\{[^}]*\}#panel-review\{grid-template-columns:minmax\(0,1fr\)/);
 });

@@ -39,8 +39,8 @@ test('an SSE error frame marks the response as failed and never says Run complet
   dom.window.close();
 });
 
-test('a blocked A2A answer stays red but is a completed run for Story', async () => {
-  const trace = JSON.stringify({ kind: 'error', from: 'main agent', to: 'subagent', text: 'main agent → subagent refused', detail: '403: blocked by security policy', wire: { status: 403 } });
+test('a provider refusal reported in its trace stays red but is a completed run for Story', async () => {
+  const trace = JSON.stringify({ kind: 'error', text: 'Agent request failed', detail: 'Anthropic request returned 403: This key is not allowed', at: '12:00:00', wire: { status: 403 } });
   const body = `event: trace\ndata: ${trace}\n\nevent: error\ndata: {"error":"The gateway blocked the tool result."}\n\n`;
   const dom = await loadChat(async () => new Response(body, { status: 200 }));
   const host = createHost({ win: dom.window, doc: dom.window.document, settleMs: 0 });

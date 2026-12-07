@@ -166,7 +166,8 @@ var routeSeq=0;function loadRoute(){var seq=++routeSeq;fetch('/status').then(fun
 loadRoute();window.addEventListener('paad:mode',loadRoute);
 
 var trace=document.getElementById('aws-trace'),answer=document.getElementById('aws-answer'),form=document.getElementById('aws-form'),input=document.getElementById('aws-input'),send=document.getElementById('aws-send');
-var empty=trace.textContent,inflight=null;
+var empty=trace.textContent,inflight=null,refused=false;
+function refusalStatus(t){var status=Number(t.wire&&t.wire.status);if([400,401,403,429].includes(status))refused=true}
 function clearView(){answer.textContent='';answer.className='aws__answer';trace.textContent='';resetFlow()}
 function wireBlock(label,body){
   var d=document.createElement('details');d.className='aws__wire';var s=document.createElement('summary');s.textContent=label;d.appendChild(s);
@@ -217,6 +218,7 @@ function onTrace(t){
 async function run(text,refusal){
   var started=false,failed=false;
   text=text.trim();if(!text||send.disabled||inflight)return;
+  refused=refusal===true;
   var ctl=new AbortController();inflight=ctl;
   window.dispatchEvent(new CustomEvent('paad:run-start'));
   clearView();setState('custodian','ok','acting');setState('main','working');
@@ -236,9 +238,9 @@ async function run(text,refusal){
         frame.split('\n').forEach(function(line){if(line.indexOf('event: ')===0)ev=line.slice(7);else if(line.indexOf('data: ')===0)data+=line.slice(6)});
         if(data){
           var p=JSON.parse(data);
-          if(ev==='trace')onTrace(p);
+          if(ev==='trace'){refusalStatus(p);onTrace(p)}
           else if(ev==='token'){answer.textContent+=String(p.text||'')}
-          else if(ev==='error'){failed=!(refusal&&/^HTTP 401\b/.test(String(p.error||'')));answer.className='aws__answer is-error';answer.textContent=String(p.error||'The run failed.')}
+          else if(ev==='error'){failed=!refused;answer.className='aws__answer is-error';answer.textContent=String(p.error||'The run failed.')}
         }
         cut=buf.indexOf('\n\n');
       }
@@ -254,5 +256,5 @@ var refuse=document.getElementById('aws-refuse');
 refuse.addEventListener('click',function(){var first=document.querySelector('.aws__prompts button');run(first?first.getAttribute('data-q')||'':'',true)});
 form.addEventListener('submit',function(e){e.preventDefault();if(send.disabled||inflight||!input.value.trim())return;run(input.value)});
 document.querySelectorAll('.aws__prompts button').forEach(function(b){b.addEventListener('click',function(){run(b.getAttribute('data-q')||'')})});
-window.addEventListener('paad:reset',function(){if(inflight){inflight.abort();inflight=null}busy(false);clearView();if(reel)reel.clear();var li=document.createElement('li');li.className='aws__empty';li.textContent=empty;trace.appendChild(li);input.value=''});
+window.addEventListener('paad:reset',function(){if(inflight){inflight.abort();inflight=null}if(window.Reel)window.Reel.close();busy(false);clearView();if(reel)reel.clear();var li=document.createElement('li');li.className='aws__empty';li.textContent=empty;trace.appendChild(li);input.value=''});
 })();`;

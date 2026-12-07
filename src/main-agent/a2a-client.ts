@@ -10,10 +10,16 @@ import {
 } from '@a2a-js/sdk/client';
 
 function authenticatedFetch(bearer: string): typeof fetch {
-  return (input, init) => {
+  return async (input, init) => {
     const headers = new Headers(init?.headers);
     if (bearer) headers.set('Authorization', `Bearer ${bearer}`);
-    return fetch(input, { ...init, headers });
+    const response = await fetch(input, { ...init, headers });
+    if (!response.ok) {
+      // Preserve the HTTP status the gateway returned: the SDK otherwise reduces it to an error string.
+      const detail = (await response.text()).slice(0, 1000);
+      throw Object.assign(new Error(`HTTP ${response.status}: ${detail}`), { status: response.status });
+    }
+    return response;
   };
 }
 
