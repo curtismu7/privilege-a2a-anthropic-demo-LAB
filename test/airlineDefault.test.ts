@@ -14,7 +14,7 @@ import { INJECTION_PAYLOAD, RESOURCES, USERS, findUser, grants } from '../src/mc
 import { TOOL_REPLY, simulatedRunFor } from '../src/storyReplay.js';
 import { MOCK_CASES } from '../src/mockChat.js';
 import { renderPage } from '../src/main-agent/ui.js';
-import { AWS_PROMPTS } from '../src/main-agent/awsTab.js';
+import { AWS_PROMPTS, AWS_PANEL_HTML } from '../src/main-agent/awsTab.js';
 import { systemPromptFor } from '../src/main-agent/prompts.js';
 import { createAwsAgentMockApp } from '../src/aws-agent-mock/app.js';
 import { storyResponse } from '../src/story.js';
@@ -108,6 +108,31 @@ test('the default questions and the Story questions are the airline ones, the tw
   assert.match(read('src/worker-agent/index.ts'), new RegExp(`access-review analyst for \\$\\{AIRLINE\\.name\\}, a fictional airline`));
   assert.match(read('src/mcp-server/verticals.ts'), /airlines: \{\s+specialistName: 'Passenger Records Specialist'/, 'the existing airlines vertical is unchanged');
   assert.ok(!/(united|delta|american airlines|lufthansa|emirates|ryanair|jetblue|southwest)/i.test(read('src/mcp-server/data.ts')), 'no real airline name in the data');
+});
+
+test('every rendered default, simulated run, Story wording and AWS answer has the shared airline and no retired brand', async () => {
+  for (const [label, text] of [
+    ['page', renderPage({})],
+    ...MOCK_CASES.map((c) => [`simulated ${c.id}`, JSON.stringify(simulatedRunFor(c.id, c.prompt))] as [string, string]),
+    ['Story', JSON.stringify(storyResponse().body)],
+    ['AWS prompts', AWS_PANEL_HTML + AWS_PROMPTS.map(({ q }) => q).join('\n')],
+  ] as Array<[string, string]>) assert.deepEqual(findRetiredNames(text), [], label);
+
+  const app = createAwsAgentMockApp();
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const card = await (await fetch(`${url}/.well-known/agent-card.json`)).text();
+    assert.match(card, /PingAir Airlines/);
+    assert.deepEqual(findRetiredNames(card), []);
+    for (const { q } of AWS_PROMPTS) {
+      const response = await (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: q, method: 'message/send', params: { message: { parts: [{ kind: 'text', text: q }] } } }) })).text();
+      assert.deepEqual(findRetiredNames(response), [], q);
+      assert.ok(!response.includes('airguard-'), q);
+      if (!/Introduce yourself/.test(q)) assert.match(response, /Role pingair-booking-reader/);
+    }
+  } finally { server.close(); }
 });
 
 test('the simulated Story answer for Bob Reyes is exactly the seeded record (every field), and its text names the same facts', () => {

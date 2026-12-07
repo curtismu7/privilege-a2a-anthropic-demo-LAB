@@ -91,9 +91,9 @@ export function createAwsAgentMockApp(options: AwsMockOptions = {}): Express {
       `You asked: "${echoed}"`,
       '',
       'Cloud access review (sample data):',
-      '- Role airguard-booking-reader: unused for 94 days, still attached to 2 service accounts.',
-      '- Role airguard-ops-deploy-admin: broad permissions, last used 3 days ago.',
-      '- Bucket airguard-flight-manifests: public access blocked.',
+      `- Role ${AIRLINE.host}-booking-reader: unused for 94 days, still attached to 2 service accounts.`,
+      `- Role ${AIRLINE.host}-ops-deploy-admin: broad permissions, last used 3 days ago.`,
+      `- Bucket ${AIRLINE.host}-flight-manifests: public access blocked.`,
     ].join('\n');
     res.json({ jsonrpc: '2.0', id, result: { artifacts: [{ artifactId: 'sim-artifact-1', name: 'agent_response', parts: [{ kind: 'text', text: answer }] }] } });
   });
