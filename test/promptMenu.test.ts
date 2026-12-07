@@ -8,11 +8,11 @@ const page = renderPage();
 
 // Superseded 2026-12-05 (criterion 21, spec docs/specs/2026-12-05-chat-agent-driver.md): the prompts no longer sit behind a closed toggle. The concierge
 // greets the visitor, and the prompts are in view as Try one chips and the All prompts cards, each sending at once. Behaviour in a real DOM: web/src/chatAgentDriver.test.js.
-test('the prompts are in view: Try one chips, then the All prompts cards, then the type box; no toggle', () => {
+test('the prompts are in view: the type box, then Try one chips, then the All prompts cards; no toggle', () => {
   const tryOne = page.indexOf('<div class="try-one" id="try-one"');
   const list = page.indexOf('<div class="prompts" id="prompts"');
   const form = page.indexOf('<form id="form">');
-  assert.ok(tryOne > 0 && list > tryOne && form > list, 'Try one, then All prompts, then the form');
+  assert.ok(form > 0 && tryOne > form && list > tryOne, 'the form, then Try one, then All prompts');
   assert.doesNotMatch(page.slice(list, page.indexOf('>', list)), /hidden/, 'the list is not hidden');
   assert.ok(!page.includes('prompt-toggle'), 'no toggle');
   assert.ok(!page.includes('setPrompts'), 'nothing opens or closes the list');
