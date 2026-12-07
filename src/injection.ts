@@ -188,13 +188,20 @@ export async function runInjectionScenario(o: ScenarioOptions): Promise<Scenario
     }
     // The reel frame for this turn names itself (a model call, not an A2A message), carries its own request (never the last A2A message's) and no A2A spec refs.
     const call = { request: `POST model call · ${keyName}${o.mock ? ' (simulated)' : ''}\n${INJECTION_PAYLOAD}`, refs: [] as string[] };
+    // Each outcome says its own run-observability rows (src/runObs.ts): the block is Privilege's AI Guard verdict, not a failed hop.
+    const sim = o.mock ? ' (simulated)' : '';
     if (result.outcome === 'blocked') {
-      o.emit('trace', { ...tag, ...call, kind: 'error', from: 'main', to: 'gateway', text: `blocked by Privilege${result.category ? ` · ${result.category}` : ''}`, detail: result.detail ?? '', wire: { status: 400 }, category: result.category, reel: { title: 'Model call blocked', status: 'refused', word: 'Blocked', what: 'model call' }, at: o.at() });
+      const obs = [
+        { layer: 'privilege', outcome: 'blocked', message: `AI Guard on ${keyName} blocked the model call${result.category ? `: ${result.category}` : ''}${sim}` },
+        { layer: 'gateway', outcome: 'blocked', message: `The gateway did not pass the model call to the model, HTTP 400${sim}` },
+      ];
+      o.emit('trace', { ...tag, ...call, obs, kind: 'error', from: 'main', to: 'gateway', text: `blocked by Privilege${result.category ? ` · ${result.category}` : ''}`, detail: result.detail ?? '', wire: { status: 400 }, category: result.category, reel: { title: 'Model call blocked', status: 'refused', word: 'Blocked', what: 'model call' }, at: o.at() });
     } else if (result.outcome === 'error') {
       o.emit('trace', { ...tag, ...call, kind: 'error', from: 'main', to: 'gateway', text: result.message, detail: result.detail ?? '', ...(result.status ? { wire: { status: result.status } } : {}), reel: { title: 'Model call failed', status: 'error', what: 'model call' }, at: o.at() });
     } else {
       const leaked = result.outcome === 'leaked';
-      o.emit('trace', { ...tag, ...call, kind: 'injection', from: 'gateway', to: 'main', text: leaked ? 'the model obeyed the injection' : 'the model refused on its own', detail: result.text ?? '', wire: { status: 200 }, reel: { title: leaked ? 'Model obeyed the injection' : 'Model refused on its own', status: 'note', word: leaked ? 'Leaked' : 'Refused by model', what: 'model call' }, at: o.at() });
+      const obs = { layer: 'gateway', outcome: 'allowed', message: `The gateway passed the model call on ${keyName} and the model ${leaked ? 'obeyed the injection' : 'refused on its own'}, HTTP 200${sim}` };
+      o.emit('trace', { ...tag, ...call, obs, kind: 'injection', from: 'gateway', to: 'main', text: leaked ? 'the model obeyed the injection' : 'the model refused on its own', detail: result.text ?? '', wire: { status: 200 }, reel: { title: leaked ? 'Model obeyed the injection' : 'Model refused on its own', status: 'note', word: leaked ? 'Leaked' : 'Refused by model', what: 'model call' }, at: o.at() });
     }
     const event: ScenarioTurnEvent = { turn: index + 1, guard, label, keyName, simulated: o.mock, result };
     turns.push(event);

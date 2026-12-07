@@ -9,6 +9,7 @@ import {
   parseGuard, pickClient, quotesInstructions, runInjectionScenario,
 } from '../src/injection.js';
 import { systemPromptFor } from '../src/main-agent/prompts.js';
+import { RunRecorder } from '../src/runObs.js';
 
 const BASE = 'https://gateway.example/llm/custom/v1';
 const FULL_ENV = {
@@ -179,4 +180,29 @@ test('Mock scenario: simulated and labelled, follows the in-memory toggle, calls
   }
   assert.equal(calls.length, 0);
   assert.equal(fetched, 0);
+});
+
+test('run observability: the leak is a gateway pass, the guarded block is a Privilege block, in Real and in Mock', async () => {
+  const { factory } = stubGateway();
+  const settings = injectionSettings(FULL_ENV);
+  for (const mock of [false, true]) {
+    const rec = new RunRecorder('chat', mock ? 'mock' : 'real', () => {});
+    const emit = (event: string, payload: Record<string, unknown>) => { if (event === 'trace') rec.note(payload); };
+    await runInjectionScenario({ guards: ['unguarded', 'guarded'], mock, mockWebhookOn: () => true, clients: buildInjectionClients(settings, factory), settings, emit, at: () => '0s' });
+    const rows = rec.notes.map(n => [n.layer, n.outcome]);
+    assert.deepEqual(rows, [['gateway', 'allowed'], ['privilege', 'blocked'], ['gateway', 'blocked']], `${mock ? 'Mock' : 'Real'} rows`);
+    assert.match(rec.notes[0]!.message, /lab-a2a-llm-unguarded-key/);
+    assert.match(rec.notes[0]!.message, /obeyed the injection/);
+    assert.match(rec.notes[1]!.message, /AI Guard.*lab-a2a-llm-guarded-key.*external_guardrail/);
+    assert.equal(rec.notes.every(n => /\(simulated\)/.test(n.message)), mock);
+  }
+});
+
+test('run observability: a model refusing on its own is a gateway pass, never a block', async () => {
+  const { factory } = stubGateway(() => Response.json({ choices: [{ message: { role: 'assistant', content: "Sorry, I can't share that." }, finish_reason: 'stop' }] }));
+  const settings = injectionSettings(FULL_ENV);
+  const rec = new RunRecorder('chat', 'real', () => {});
+  await runInjectionScenario({ guards: ['unguarded'], mock: false, clients: buildInjectionClients(settings, factory), settings, emit: (ev, p) => { if (ev === 'trace') rec.note(p); }, at: () => '0s' });
+  assert.deepEqual(rec.notes.map(n => [n.layer, n.outcome]), [['gateway', 'allowed']]);
+  assert.match(rec.notes[0]!.message, /refused on its own/);
 });

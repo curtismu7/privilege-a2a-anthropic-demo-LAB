@@ -201,7 +201,8 @@ async function startWorkerTrace(
             if (payload.contextId !== contextId) continue;
             // The worker's end-of-trace marker: every hop before it has already been relayed (one ordered stream). Not shown to the user.
             if (payload.kind === 'worker-done') { onWorkerDone(); continue; }
-            const { contextId: _contextId, ...trace } = payload;
+            // `obs` is dropped: only rows the main agent builds itself may say a run-observability verdict (src/runObs.ts).
+            const { contextId: _contextId, obs: _obs, ...trace } = payload;
             sendSse(res, 'trace', { ...withLabels(trace as { from?: unknown; to?: unknown }, profile), at: at() });
           } catch { /* Ignore malformed trace events. */ }
         }

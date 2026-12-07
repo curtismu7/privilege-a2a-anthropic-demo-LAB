@@ -106,7 +106,9 @@ const turnsOf = (sse: string) => [...sse.matchAll(/^event: injection-turn\ndata:
 
 test('start-up re-arm: the guarded key left off is turned back on, through the admin API with the configured Host header', async () => {
   const deadline = Date.now() + 5000;
-  while (keyObject.AIGuardConfig.Detectors.webhook !== true && Date.now() < deadline) await delay(50);
+  // Wait for the re-read GET too: the PUT alone sets webhook=true before the read-back arrives.
+  const adminHits = () => hits.filter(h => h.url === ADMIN_PATH).length;
+  while ((keyObject.AIGuardConfig.Detectors.webhook !== true || adminHits() < 3) && Date.now() < deadline) await delay(50);
   assert.equal(keyObject.AIGuardConfig.Detectors.webhook, true);
   const admin = hits.filter(h => h.url === ADMIN_PATH);
   assert.deepEqual(admin.slice(0, 3).map(h => h.method), ['GET', 'PUT', 'GET']);
