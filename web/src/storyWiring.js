@@ -193,6 +193,10 @@ export function buildSteps({ captions, host, doc = document, win = window, scrip
       }
       if (s.popout) Object.assign(step, popoutHooks(doc, win, s.popout, host));
       else step.target = targetFor(doc, s.target, host);
+      if (s.key.startsWith('inj_')) {   // the injection panel is a closed <details>: open it before a bubble points into it
+        const before = step.before;
+        step.before = async () => { const d = doc.getElementById('inj'); if (d) d.open = true; if (before) await before(); };
+      }
       const lines = linesFor(doc, s);
       if (lines) step.lines = lines;
     }

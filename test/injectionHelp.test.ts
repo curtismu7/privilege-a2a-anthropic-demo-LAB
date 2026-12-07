@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { INJECTION_HELP_TEXT, renderPage } from '../src/main-agent/ui.js';
 
 const page = renderPage();
-const promptsBlock = page.slice(page.indexOf('<div class="prompts"'), page.indexOf('<form id="form">'));
+const promptsBlock = page.slice(page.indexOf('<div class="prompts"'), page.indexOf('</section>', page.indexOf('<div class="prompts"')));
 
 test('the fifth card explains the injection demo and sends nothing to an agent', () => {
   const buttons = [...promptsBlock.matchAll(/<button type="button"[^>]*>/g)].map((m) => m[0]);

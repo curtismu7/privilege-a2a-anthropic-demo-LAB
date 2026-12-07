@@ -14,8 +14,8 @@ import { INJECTION_PAYLOAD } from '../injection.js';
 // DARK token values locally: the tokens it reads always match the column it sits in.
 export const INJECTION_CSS = `
 .inj,.inj-turn{--surface:#172033;--surface-2:#0f2236;--text:#fcfcfc;--text-body:#e0e2e4;--muted:#909ea4;--border:#909ea4;--status-ok:#7fd1a0;--status-warn:#f0b34c;--status-info:#8fbcff;--danger-text:#fca5a5;--focus:#fcfcfc;--primary-edge:#909ea4}
-.inj{flex:none;display:grid;gap:.45rem;padding:.6rem 1.25rem;border-top:1px solid var(--border);background:var(--surface-2);color:var(--text-body)}
-.inj-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .6rem}.inj-head h3{margin:0;font-size:.8rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text)}
+.inj{flex:0 1 auto;min-height:3rem;overflow:auto;padding:0 1.25rem;border-top:1px solid var(--border);background:var(--surface-2);color:var(--text-body)}
+.inj-head{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .6rem;min-height:3rem;cursor:pointer}.inj-head::before{content:"▸"}.inj[open]>.inj-head::before{content:"▾"}.inj-body{display:grid;gap:.45rem;padding-bottom:.6rem}.inj-head h3{margin:0;font-size:.8rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text)}
 .inj-mode{font-size:.8rem;color:var(--text-body)}.inj-mode b{color:var(--text)}
 .inj-actions{display:flex;flex-wrap:wrap;gap:.5rem}.inj-actions button,.inj-toggle button{min-height:40px;font-size:.88rem}
 .inj button:not(.primary){background:var(--surface);color:var(--text);border:1px solid var(--border)}
@@ -39,14 +39,15 @@ export const INJECTION_CSS = `
 .inj-reply{margin:0;padding:.5rem .65rem;max-height:16rem;overflow:auto;border:1px solid var(--border);border-radius:.4rem;background:var(--surface-2);color:var(--text);font-family:var(--font-mono);font-size:.82rem;white-space:pre-wrap;overflow-wrap:anywhere}
 `;
 
-export const INJECTION_HTML = `<section class="inj" id="inj" aria-labelledby="inj-h" data-run-ready="no" data-toggle-ready="no" data-guardrail="unknown">
-<div class="inj-head"><h3 id="inj-h">Injection: through, then blocked</h3><span class="inj-mode" id="inj-mode">Reading the setup…</span></div>
+export const INJECTION_HTML = `<details class="inj" id="inj" aria-labelledby="inj-h" data-run-ready="no" data-toggle-ready="no" data-guardrail="unknown">
+<summary class="inj-head"><h3 id="inj-h">Injection: through, then blocked</h3></summary>
+<div class="inj-body"><span class="inj-mode" id="inj-mode">Reading the setup…</span>
 <div class="inj-actions"><button type="button" class="primary" id="inj-run" disabled>Run: through, then blocked</button><button type="button" id="inj-once" disabled>Run once on the guarded key</button></div>
 <p class="inj-reason" id="inj-reason" hidden></p>
 <div class="inj-toggle" id="inj-toggle" role="group" aria-labelledby="inj-toggle-h"><span id="inj-toggle-h">Guardrail on <code id="inj-key">the guarded key</code>:</span><span class="inj-state" id="inj-state" data-state="unknown" role="status" aria-live="polite"><span class="inj-shape" aria-hidden="true">○</span><span class="inj-word">not read yet</span></span><span class="inj-count" id="inj-count"></span><button type="button" id="inj-toggle-btn" disabled>Turn guardrail off</button></div>
 <p class="inj-treason" id="inj-treason" hidden></p>
 <p class="inj-err" id="inj-err" role="alert" hidden></p>
-</section>`;
+</div></details>`;
 
 const SCRIPT_BODY = String.raw`(function(){
 var PAYLOAD=__PAYLOAD__;
@@ -81,6 +82,7 @@ function render(){
   var e=$('inj-err'),le=tstate&&tstate.lastError,msg=fetchErr||(le?(le.during==='read'?'Reading the key failed: '+le.message:stop((le.during==='re-arm'?'Re-arm failed: ':'The last change failed ('+le.during+'): ')+le.message)+(w===null?' The key could not be read back, so its state is unknown.':' The state above is what the key reads now.')):'');
   e.hidden=!msg||!!tr;e.textContent=msg;
   tick();
+  if(sec.dataset.guardrail==='off'||!$('inj-err').hidden)sec.open=true;
 }
 function tick(){
   clearTimeout(countTimer);countTimer=null;var c=$('inj-count');

@@ -5,7 +5,7 @@ import { renderPage } from '../src/main-agent/ui.js';
 import { AWS_INTRO, AWS_TAB_SCRIPT } from '../src/main-agent/awsTab.js';
 
 const page = renderPage();
-const promptsBlock = page.slice(page.indexOf('<div class="prompts"'), page.indexOf('<form id="form">'));
+const promptsBlock = page.slice(page.indexOf('<div class="prompts"'), page.indexOf('</section>', page.indexOf('<div class="prompts"')));
 
 // The three A2A with remote agents prompts exactly as they were before the AWS prompt was added: this test is the "leave them alone" check.
 const ORIGINAL_THREE = [
