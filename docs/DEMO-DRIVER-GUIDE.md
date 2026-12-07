@@ -89,8 +89,9 @@ the README section of the same name); in Mock both turns are simulated and say s
   time. Say so (*"models are probabilistic; that's exactly why you don't rely on
   the model"*) and run again. Never call it a Privilege block.
 - Turn 1 is slow: the unguarded call can take tens of seconds. Talk over it.
-- The toggle shows an error: the write failed and the page shows the key's
-  real state. It does not retry; press it again or restart the lab.
+- The toggle shows an error: the page shows the key's real state. A failed
+  re-arm is shown and tried again at the next 120 s mark while the key reads
+  off; a failed toggle write is not retried: press it again or restart the lab.
 
 ## Reading the screens
 

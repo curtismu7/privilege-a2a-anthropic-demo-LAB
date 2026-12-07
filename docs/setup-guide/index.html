@@ -362,10 +362,10 @@ PRIVILEGE_ADMIN_SERVERNAME=&lt;the console&#39;s own name, only when dialling an
 PRIVILEGE_ADMIN_HOST_HEADER=&lt;the same name, only when dialling another address&gt;
 </code></pre>
 <ul>
-<li>The scenario never falls back to <code>LLAMACPP_API_KEY</code> or <code>MAIN_AGENT_LLAMACPP_KEY</code>; with either key unset it says &quot;needs <variable>&quot; and sends nothing.</li>
+<li>The scenario never falls back to <code>LLAMACPP_API_KEY</code> or <code>MAIN_AGENT_LLAMACPP_KEY</code>; with either key unset it says <code>needs &lt;variable&gt;</code> and sends nothing.</li>
 <li>The toggle writes one field, <code>AIGuardConfig.Detectors.webhook</code>, on the key named by <code>INJECTION_TOGGLE_KEY</code> only. The name must look like <code>lab-…-key</code>; the shared <code>llama.cpp</code> key is always refused. Every flip reads the whole key, changes that field, writes it back and reads it again, and the page shows the read-back.</li>
 <li>The admin API is the console&#39;s, served by the Privilege desktop app on the host. From Docker, dial the host&#39;s address and set the server name and Host header to the console&#39;s own name. UNVERIFIED for your setup: whether Node in the container trusts the console&#39;s certificate (if not, mount its CA as the lab already does for a local gateway).</li>
-<li>Turning the detector off arms a 120 s re-arm, and the lab turns it back on at start-up. A failed re-arm is shown, not retried: turn it on by hand.</li>
+<li>Turning the detector off arms a 120 s re-arm, and the lab turns it back on at start-up. A failed re-arm is shown and tried again at the next 120 s mark while the key reads off; a failed toggle write is not retried.</li>
 </ul>
 <p>Check it: <strong>Run: through, then blocked</strong> should show turn 1 leaking the model&#39;s instructions and turn 2 <code>HTTP 400 content_blocked</code>. The model may refuse on its own; that turn says so and is not a Privilege block. Run again.</p>
 <h2 id="the-aws-agent-the-custodian-to-aws-agent-tab"><a class="hl" href="#the-aws-agent-the-custodian-to-aws-agent-tab" aria-label="Link to this section">#</a>The AWS agent (the &quot;Custodian to AWS agent&quot; tab)</h2>

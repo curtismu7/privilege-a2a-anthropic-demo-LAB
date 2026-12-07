@@ -557,7 +557,8 @@ main model (the llama.cpp lane, model `llama.cpp`) with the concierge's prompt, 
   browser never gets admin access). **Run once on the guarded key** then shows the payload leak with the detector off and blocked with it on. The
   state shown is what the server read back from the tenant after each write: ✓ ON, ▲ OFF with a "re-arms in m:ss" countdown, or ○ not read yet.
 - **Re-arm.** Turning it off arms a 120 s timer that turns it back on; the server also turns it on at start-up (on only, never off). A failed
-  write or re-arm is shown with its HTTP status and the key's real state, and nothing retries: re-arm by hand with the toggle, or restart the lab.
+  write or re-arm is shown with its HTTP status and the key's real state. A failed re-arm is shown and tried again at the next 120 s mark while
+  the key reads off; a failed toggle write is not retried: press the toggle again, or restart the lab.
 - **Allow-list.** The server writes exactly one key, named by `INJECTION_TOGGLE_KEY` (it must look like `lab-…-key`; the shared `llama.cpp` key
   is always refused), and exactly one field. Any other key name or field in a request gets 403. Each flip reads the whole key, changes that one
   field, writes the whole object back and reads it again; flips run one at a time.
@@ -577,7 +578,7 @@ main model (the llama.cpp lane, model `llama.cpp`) with the concierge's prompt, 
    unpriced models), RPM 20, about 90 days' expiry, no apps.
 2. In this lab's `.env` (beside `docker-compose.yml`): `LLAMACPP_BASE_URL`, `MAIN_AGENT_LLAMACPP_KEY_UNGUARDED`,
    `MAIN_AGENT_LLAMACPP_KEY_GUARDED`. The scenario never falls back to `LLAMACPP_API_KEY` or `MAIN_AGENT_LLAMACPP_KEY`; with either key
-   missing, the panel says "needs <variable>" and sends nothing.
+   missing, the panel says `needs <variable>` and sends nothing.
 3. For the toggle: `PRIVILEGE_ADMIN_URL` (the console's admin API, reached through the Privilege desktop app), `PRIVILEGE_TENANT_ID`,
    `INJECTION_TOGGLE_KEY=lab-a2a-llm-guarded-key`, and from Docker `PRIVILEGE_ADMIN_SERVERNAME` / `PRIVILEGE_ADMIN_HOST_HEADER`. Missing
    settings disable the toggle and name what is needed.

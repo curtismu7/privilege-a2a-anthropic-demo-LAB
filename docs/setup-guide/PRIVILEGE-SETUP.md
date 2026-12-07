@@ -213,10 +213,10 @@ PRIVILEGE_ADMIN_SERVERNAME=<the console's own name, only when dialling another a
 PRIVILEGE_ADMIN_HOST_HEADER=<the same name, only when dialling another address>
 ```
 
-- The scenario never falls back to `LLAMACPP_API_KEY` or `MAIN_AGENT_LLAMACPP_KEY`; with either key unset it says "needs <variable>" and sends nothing.
+- The scenario never falls back to `LLAMACPP_API_KEY` or `MAIN_AGENT_LLAMACPP_KEY`; with either key unset it says `needs <variable>` and sends nothing.
 - The toggle writes one field, `AIGuardConfig.Detectors.webhook`, on the key named by `INJECTION_TOGGLE_KEY` only. The name must look like `lab-…-key`; the shared `llama.cpp` key is always refused. Every flip reads the whole key, changes that field, writes it back and reads it again, and the page shows the read-back.
 - The admin API is the console's, served by the Privilege desktop app on the host. From Docker, dial the host's address and set the server name and Host header to the console's own name. UNVERIFIED for your setup: whether Node in the container trusts the console's certificate (if not, mount its CA as the lab already does for a local gateway).
-- Turning the detector off arms a 120 s re-arm, and the lab turns it back on at start-up. A failed re-arm is shown, not retried: turn it on by hand.
+- Turning the detector off arms a 120 s re-arm, and the lab turns it back on at start-up. A failed re-arm is shown and tried again at the next 120 s mark while the key reads off; a failed toggle write is not retried.
 
 Check it: **Run: through, then blocked** should show turn 1 leaking the model's instructions and turn 2 `HTTP 400 content_blocked`. The model may refuse on its own; that turn says so and is not a Privilege block. Run again.
 
