@@ -6,6 +6,7 @@ import Shell, { StoryBoundary } from "./Shell.jsx";
 import StoryRoot from "./StoryRoot.jsx";
 import { storyKey } from "./story/StoryToggle.jsx";
 import { parseCaptions } from "../../server/src/story/captions.js";
+import { TABS_SCRIPT } from "../../src/main-agent/awsTab.ts";
 
 import { existsSync } from "node:fs";
 // vitest runs from web/ (npm test -w web) or the repo root; the wording file is the lab's own video/captions.md
@@ -78,6 +79,24 @@ describe("the toggle", () => {
 });
 
 describe("Story and the page", () => {
+  test("switchTab crosses the actual page and React bridge even when desktop navigation is hidden", async () => {
+    document.body.innerHTML = ['review', 'aws', 'bedrock', 'about'].map(tab => `<section id="panel-${tab}" ${tab === 'review' ? '' : 'hidden'}></section>`).join('');
+    new Function(TABS_SCRIPT)();
+    sessionStorage.setItem("a2a-anthropic-mode-seen-mock", "1");
+    const { createHost } = await import("./storyWiring.js");
+    render(<Shell />);
+    await screen.findByTestId("mode-mock");
+    const desktop = screen.getByTestId("nav-aws");
+    Object.defineProperty(desktop, "offsetParent", { get: () => null });
+    expect(desktop.getAttribute("aria-current")).not.toBe("page");
+    const host = createHost({});
+    await act(async () => { host.switchTab("aws"); });
+    await waitFor(() => expect(document.getElementById("panel-aws").hidden).toBe(false));
+    expect(desktop).toHaveAttribute("aria-current", "page");
+    expect(document.getElementById("panel-review").hidden).toBe(true);
+    host.dispose();
+  });
+
   test("Story does not start until the server's mode is known (a Real lab must not flash the Mock walk-through)", async () => {
     let release; const gate = new Promise((r) => { release = r; });
     fetch.mockImplementation(async (url) => {

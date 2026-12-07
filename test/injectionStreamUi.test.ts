@@ -26,7 +26,7 @@ async function load(fetchImpl: (url: string, init?: RequestInit) => Promise<unkn
     var greeting='Hello',hops=[],models={},runReel=null,input=document.getElementById('input'),sessionId='';
     function greet(){} function renderWho(){}
     ${resetSource()}
-    ${INJECTION_SCRIPT}
+    ${INJECTION_SCRIPT.replace('loadInfo();\n})();', "loadInfo();window.__testRefresh=refreshToggle;window.__testTake=take;window.__testState=()=>tstate;\n})();")}
     window.addEventListener('paad:reset',resetAll);`);
   await new Promise(resolve => setTimeout(resolve, 25));
   return { dom, requests };
@@ -70,6 +70,68 @@ test('an injection error turn and a turn-less stream are failures, not green com
     assert.equal(ended, false);
     dom.window.close();
   }
+});
+
+test('a dropped stream after its first turn leaves a visible error', async () => {
+  const turn = JSON.stringify({ turn: 1, label: 'Guardrail OFF', keyName: 'unguarded-key', result: { outcome: 'leaked' } });
+  let calls = 0;
+  const response = { ok: true, status: 200, body: { getReader: () => ({ read: async () => {
+    calls += 1;
+    if (calls === 1) return { done: false, value: new TextEncoder().encode(`event: injection-turn\\ndata: ${turn}\\n\\n`) };
+    throw new Error('connection dropped');
+  } }) } };
+  const { dom } = await load(async url => url === '/injection' ? response : config(url));
+  let ended: boolean | undefined;
+  dom.window.addEventListener('paad:run-end', event => { ended = (event as CustomEvent<{ ok: boolean }>).detail.ok; });
+  (dom.window.document.querySelector('#inj-run') as HTMLButtonElement).click();
+  await wait();
+  assert.equal(dom.window.document.querySelector('#messages .message.error:last-child')!.textContent, 'Request failed: connection dropped');
+  assert.equal(ended, false);
+  assert.equal(dom.window.document.querySelector('#run-verdict')!.textContent, 'Run stopped. See the error above.');
+  dom.window.close();
+});
+
+test('a reader cancelled outside Reset is a failed run', async () => {
+  const response = { ok: true, status: 200, body: { getReader: () => ({ read: async () => { throw new Error('reader cancelled'); } }) } };
+  const { dom } = await load(async url => url === '/injection' ? response : config(url));
+  let ended: boolean | undefined;
+  dom.window.addEventListener('paad:run-end', event => { ended = (event as CustomEvent<{ ok: boolean }>).detail.ok; });
+  (dom.window.document.querySelector('#inj-run') as HTMLButtonElement).click();
+  await wait();
+  assert.equal(ended, false);
+  assert.equal(dom.window.document.querySelector('#run-verdict')!.textContent, 'Run stopped. See the error above.');
+  dom.window.close();
+});
+
+test('a failed toggle read has no stale countdown; concurrent reads share one request', async () => {
+  let dom!: JSDOM;
+  let toggleCalls = 0;
+  const pending: Array<() => void> = [];
+  let failRead = true;
+  const loaded = await load(async url => {
+    if (url.includes('/api/injection/toggle')) {
+      toggleCalls += 1;
+      if (!failRead) return new Response(JSON.stringify({ ok: true, state: { enabled: true, keyName: 'guarded-key' } }));
+      return new Promise<Response>(resolve => pending.push(() => resolve(new Response('{}', { status: 503 }))));
+    }
+    return config(url);
+  });
+  dom = loaded.dom;
+  dom.window.eval("__testTake({enabled:false,rearmInMs:1000});__testRefresh();__testRefresh()");
+  await wait();
+  assert.equal(toggleCalls, 1);
+  pending.forEach(resolve => resolve());
+  await wait();
+  assert.equal(dom.window.eval('__testState()'), null);
+  assert.equal(dom.window.document.querySelector('#inj-count')!.textContent, '');
+  assert.match(dom.window.document.querySelector('#inj-err')!.textContent ?? '', /HTTP 503/);
+  failRead = false;
+  dom.window.eval('__testRefresh()');
+  await wait();
+  assert.equal(dom.window.document.querySelector('#inj-state')!.getAttribute('data-state'), 'on');
+  assert.equal(dom.window.document.querySelector('#inj-err')!.textContent, '');
+  assert.equal(toggleCalls, 2);
+  dom.window.close();
 });
 
 test('blocked, leaked and model-refused outcomes stay completed runs', async () => {

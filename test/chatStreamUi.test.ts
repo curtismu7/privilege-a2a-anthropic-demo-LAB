@@ -37,6 +37,19 @@ test('an SSE error frame marks the response as failed and never says Run complet
   dom.window.close();
 });
 
+test('an empty successful stream is a failed run, not a completed answer', async () => {
+  const dom = await loadChat(async () => new Response('event: done\ndata: {}\n\n', { status: 200 }));
+  let ended: boolean | undefined;
+  dom.window.addEventListener('paad:run-end', event => { ended = (event as CustomEvent<{ ok: boolean }>).detail.ok; });
+  (dom.window.document.querySelector('#input') as HTMLInputElement).value = 'ask';
+  dom.window.document.querySelector('#form')!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  await wait();
+  assert.equal(dom.window.document.querySelector('#run-verdict')!.textContent, 'Run stopped. See the error above.');
+  assert.equal(dom.window.document.querySelector('#messages .message.error')!.textContent, 'The request completed without a text reply.');
+  assert.equal(ended, false);
+  dom.window.close();
+});
+
 test('Start over during an aborted run leaves the Ready verdict, with no phantom error status', async () => {
   const dom = await loadChat(async (_url, init) => new Promise((_resolve, reject) => {
     init?.signal?.addEventListener('abort', () => reject(new dom.window.DOMException('Aborted', 'AbortError')));

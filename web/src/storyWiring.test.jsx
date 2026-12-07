@@ -95,11 +95,19 @@ describe("host: the page", () => {
     host.dispose();
   });
 
-  test("switchTab clicks a tab only when it is not already selected", () => {
-    document.body.innerHTML = '<button data-testid="nav-review" aria-current="page"></button><button data-testid="nav-aws"></button>';
-    const host = createHost({}); const a = vi.fn(); const r = vi.fn();
-    document.querySelector('[data-testid="nav-aws"]').addEventListener("click", a); document.querySelector('[data-testid="nav-review"]').addEventListener("click", r);
-    host.switchTab("review"); host.switchTab("aws"); expect(r).not.toHaveBeenCalled(); expect(a).toHaveBeenCalledTimes(1);
+  test("switchTab uses shell navigation even when the desktop links are hidden", () => {
+    document.body.innerHTML = '<a data-testid="nav-review" hidden></a><a data-testid="nav-aws" hidden></a>';
+    const host = createHost({}); const selected = vi.fn();
+    window.addEventListener("paad:navigate", selected);
+    let clicks = 0;
+    document.querySelectorAll("[data-testid^=nav-]").forEach(link => link.addEventListener("click", () => { clicks += 1; }));
+    host.switchTab("aws");
+    expect(clicks).toBe(0);
+    expect(selected).toHaveBeenCalledTimes(1);
+    expect(selected.mock.calls[0][0].detail).toEqual({ tab: "aws" });
+    host.switchTab("aws");
+    expect(selected).toHaveBeenCalledTimes(2);
+    window.removeEventListener("paad:navigate", selected);
     host.dispose();
   });
 

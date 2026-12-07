@@ -166,6 +166,8 @@ var routeSeq=0;function loadRoute(){var seq=++routeSeq;fetch('/status').then(fun
 loadRoute();window.addEventListener('paad:mode',loadRoute);
 
 var trace=document.getElementById('aws-trace'),answer=document.getElementById('aws-answer'),form=document.getElementById('aws-form'),input=document.getElementById('aws-input'),send=document.getElementById('aws-send');
+var empty=trace.textContent,inflight=null;
+function clearView(){answer.textContent='';answer.className='aws__answer';trace.textContent='';resetFlow()}
 function wireBlock(label,body){
   var d=document.createElement('details');d.className='aws__wire';var s=document.createElement('summary');s.textContent=label;d.appendChild(s);
   var p=document.createElement('pre');p.textContent=body;d.appendChild(p);return d;
@@ -214,12 +216,14 @@ function onTrace(t){
 }
 async function run(text,refusal){
   var started=false,failed=false;
-  text=text.trim();if(!text||send.disabled)return;
+  text=text.trim();if(!text||send.disabled||inflight)return;
+  var ctl=new AbortController();inflight=ctl;
   window.dispatchEvent(new CustomEvent('paad:run-start'));
-  resetFlow();setState('custodian','ok','acting');setState('main','working');
-  answer.textContent='';answer.className='aws__answer';trace.textContent='';if(reel)reel.clear();busy(true);
+  setState('custodian','ok','acting');setState('main','working');
+  clearView();if(reel)reel.clear();busy(true);
   try{
-    var res=await fetch('/aws-agent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(refusal?{message:text,refusal:true}:{message:text})});
+    var res=await fetch('/aws-agent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(refusal?{message:text,refusal:true}:{message:text}),signal:ctl.signal});
+    if(input.value.trim()===text&&!refusal)input.value='';
     if(!res.ok||!res.body)throw new Error('HTTP '+res.status);started=true;
     var reader=res.body.getReader(),dec=new TextDecoder(),buf='';
     while(true){
@@ -233,21 +237,22 @@ async function run(text,refusal){
         if(data){
           var p=JSON.parse(data);
           if(ev==='trace')onTrace(p);
-          else if(ev==='token'){answer.textContent+=p.text}
-          else if(ev==='error'){answer.className='aws__answer is-error';answer.textContent=p.error}
+          else if(ev==='token'){answer.textContent+=String(p.text||'')}
+          else if(ev==='error'){failed=true;answer.className='aws__answer is-error';answer.textContent=String(p.error||'The run failed.')}
         }
         cut=buf.indexOf('\n\n');
       }
     }
-    if(!answer.textContent){answer.className='aws__answer is-error';answer.textContent='The run ended without an answer.'}
+    if(!answer.textContent.trim()){failed=true;answer.className='aws__answer is-error';answer.textContent='The run ended without an answer.'}
   }catch(err){
-    answer.className='aws__answer is-error';answer.textContent='Request failed: '+err.message;setState('main','error','stopped');failed=true;
-  }finally{busy(false);input.focus();window.dispatchEvent(new CustomEvent('paad:run-end',{detail:{ok:!failed}}));if(started)window.dispatchEvent(new CustomEvent('paad:run-done'))}
+    failed=true;if(!ctl.signal.aborted){answer.className='aws__answer is-error';answer.textContent='Request failed: '+err.message;setState('main','error','stopped')}
+  }finally{if(inflight===ctl){inflight=null;busy(false);if(!ctl.signal.aborted)input.focus()}window.dispatchEvent(new CustomEvent('paad:run-end',{detail:{ok:!failed&&!ctl.signal.aborted}}));if(started&&!ctl.signal.aborted)window.dispatchEvent(new CustomEvent('paad:run-done'))}
 }
 /* One request at a time: Send and the suggested questions are off while a run is in flight, and run() refuses on its own. */
 function busy(on){send.disabled=on;document.querySelectorAll('.aws__prompts button').forEach(function(b){b.disabled=on});refuse.disabled=on}
 var refuse=document.getElementById('aws-refuse');
 refuse.addEventListener('click',function(){var first=document.querySelector('.aws__prompts button');run(first?first.getAttribute('data-q')||'':'',true)});
-form.addEventListener('submit',function(e){e.preventDefault();if(send.disabled)return;var t=input.value;input.value='';run(t)});
+form.addEventListener('submit',function(e){e.preventDefault();if(send.disabled||inflight||!input.value.trim())return;run(input.value)});
 document.querySelectorAll('.aws__prompts button').forEach(function(b){b.addEventListener('click',function(){run(b.getAttribute('data-q')||'')})});
+window.addEventListener('paad:reset',function(){if(inflight){inflight.abort();inflight=null}busy(false);clearView();if(reel)reel.clear();var li=document.createElement('li');li.className='aws__empty';li.textContent=empty;trace.appendChild(li);input.value=''});
 })();`;

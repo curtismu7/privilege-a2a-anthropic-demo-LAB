@@ -1,6 +1,6 @@
 # Final UI review fixes spec
 
-**Status:** implementation, 2026-12-07. **Owner:** curtismu7. **Tier:** 2.
+**Status:** implemented; targeted regressions and the full 703-test suite pass, with final browser/Story/take and exact-head independent review pending, 2026-12-07. **Owner:** curtismu7. **Tier:** 2.
 
 ## Goal
 
@@ -32,6 +32,15 @@ No vendored edits, Real provider changes, injection toggle/key changes, new depe
 2. Injection runs set the shared verdict to in progress, success or failure, including an SSE `error` frame, a turn whose `result.outcome` is `error`, or a stream with no turns. Blocked, leaked and model-refused turns remain completed outcomes. Aborted Reset leaves the Ready verdict. Test the rendered injection script with loopback Responses and all existing event emissions; do not alter injection requests, key settings or re-arm.
 3. At 1280×720 and large text, the bounded desktop chat scrolls its own overflow above the observability dock in closed and open states. Trace remains uncapped; phone stays in document flow.
 4. `/chat/reset` has the same configured BFF-secret check as `/chat`; a rejected call cannot delete history. With no configured secret, Mock reset remains available.
+
+## 2026-12-07 independent re-review: shell and stream edge cases
+
+1. Story `switchTab` uses the existing `paad:navigate` command, not a hidden desktop link. The page bridge selects the panel; its `paad:tab` announcement synchronizes the React shell. A React + real page-script regression proves selection with all `nav-*` links hidden; a real-browser phone walk proves it reaches the selected panel.
+2. A chat stream with usable text filtered away, or an AWS stream with no answer, emits `paad:run-end {ok:false}`, displays a stopped/no-response message and never claims a usable answer.
+3. Blank or rejected AWS form submissions leave the typed input untouched and do not create a run or erase evidence.
+4. Shared Reset aborts AWS fetch, clears its response/trace/flow/reel and restores an empty state, without an aborted run stealing the ready state.
+5. An injection stream error after a turn attaches a visible error; a failed toggle read clears stale countdown state and coalesced reads do not overlap. A reader cancelled independently of Reset is a failed run, not silent success.
+6. Long unbroken evidence is wrapped and measured horizontally at desktop/mobile widths; vendor bytes and evidence-document-flow rules are unchanged.
 
 ## Conflict recorded
 

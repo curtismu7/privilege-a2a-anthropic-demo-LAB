@@ -41,9 +41,9 @@ test('while a run is in flight no second request starts: submit, the form, the T
 });
 
 test('the AWS tab also refuses a second request while one is running', () => {
-  assert.ok(AWS_TAB_SCRIPT.includes('if(!text||send.disabled)return;'));
+  assert.ok(AWS_TAB_SCRIPT.includes('if(!text||send.disabled||inflight)return;'));
   assert.ok(AWS_TAB_SCRIPT.includes("function busy(on){send.disabled=on;document.querySelectorAll('.aws__prompts button')"));
-  assert.ok(AWS_TAB_SCRIPT.includes('e.preventDefault();if(send.disabled)return;'));
+  assert.ok(AWS_TAB_SCRIPT.includes('e.preventDefault();if(send.disabled||inflight||!input.value.trim())return;'));
   assert.doesNotThrow(() => new Function(AWS_TAB_SCRIPT));
 });
 

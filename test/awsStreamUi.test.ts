@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { JSDOM } from 'jsdom';
+import { AWS_TAB_SCRIPT } from '../src/main-agent/awsTab.js';
+import { renderPage } from '../src/main-agent/ui.js';
+
+const EMPTY = 'Send a question. Each step appears here, with what was sent and what came back.';
+const wait = () => new Promise(resolve => setTimeout(resolve, 25));
+
+async function load(fetchImpl: (url: string, init?: RequestInit) => Promise<unknown>) {
+  const requests: Array<{ url: string; init?: RequestInit }> = [];
+  const dom = new JSDOM(renderPage(), { url: 'http://127.0.0.1/', runScripts: 'outside-only' });
+  Object.assign(dom.window, {
+    fetch: (url: string, init?: RequestInit) => { requests.push({ url, init }); return fetchImpl(url, init); },
+    AbortController, TextDecoder,
+  });
+  dom.window.eval(AWS_TAB_SCRIPT);
+  return { dom, requests };
+}
+
+const formSubmit = (dom: JSDOM, text: string) => {
+  (dom.window.document.querySelector('#aws-input') as HTMLInputElement).value = text;
+  dom.window.document.querySelector('#aws-form')!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+};
+
+test('blank AWS submission preserves input, evidence and run events', async () => {
+  const { dom, requests } = await load(async () => new Response('{}'));
+  let runs = 0;
+  dom.window.addEventListener('paad:run-start', () => { runs += 1; });
+  dom.window.document.querySelector('#aws-answer')!.textContent = 'Existing answer';
+  formSubmit(dom, '   ');
+  await wait();
+  assert.equal((dom.window.document.querySelector('#aws-input') as HTMLInputElement).value, '   ');
+  assert.equal(dom.window.document.querySelector('#aws-answer')!.textContent, 'Existing answer');
+  assert.equal(runs, 0);
+  assert.equal(requests.filter(request => request.url === '/aws-agent').length, 0);
+  dom.window.close();
+});
+
+test('Reset aborts AWS and clears its response, trace, reel, flow and typed question', async () => {
+  let dom!: JSDOM;
+  const loaded = await load(async (url, init) => url === '/aws-agent' ? new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(new dom.window.DOMException('Aborted', 'AbortError')));
+  }) : new Response(JSON.stringify({ awsAgent: { simulated: true } })));
+  dom = loaded.dom;
+  dom.window.Reel = { attach: () => ({ clear() {}, add() {} }) };
+  const events: Array<{ type: string; ok?: boolean }> = [];
+  for (const type of ['paad:run-start', 'paad:run-end', 'paad:run-done']) {
+    dom.window.addEventListener(type, event => { events.push({ type, ok: (event as CustomEvent<{ ok?: boolean }>).detail?.ok }); });
+  }
+  const answer = dom.window.document.querySelector('#aws-answer')!;
+  answer.textContent = 'Old answer';
+  const trace = dom.window.document.querySelector('#aws-trace')!;
+  trace.textContent = 'Old trace';
+  (dom.window.document.querySelector('#aws-n-main') as HTMLElement).dataset.state = 'ok';
+  (dom.window.document.querySelector('#aws-input') as HTMLInputElement).value = 'Old question';
+  // A live request is aborted, not allowed to restore its old response afterwards.
+  formSubmit(dom, 'Keep this until Reset');
+  assert.equal(dom.window.document.querySelector('#run-verdict')!.textContent, 'Ready for a question.');
+  dom.window.dispatchEvent(new dom.window.CustomEvent('paad:reset'));
+  await wait();
+  assert.equal(loaded.requests.find(request => request.url === '/aws-agent')?.init?.signal?.aborted, true);
+  assert.equal(answer.textContent, '');
+  assert.equal(trace.textContent, EMPTY);
+  for (const id of ['custodian', 'main', 'gateway', 'aws']) {
+    assert.equal((dom.window.document.querySelector(`#aws-n-${id}`) as HTMLElement).dataset.state, 'idle');
+    assert.equal(dom.window.document.querySelector(`#aws-s-${id}`)!.textContent, 'waiting');
+  }
+  assert.equal((dom.window.document.querySelector('#aws-input') as HTMLInputElement).value, '');
+  assert.equal((dom.window.document.querySelector('#aws-send') as HTMLButtonElement).disabled, false);
+  assert.deepEqual(events, [{ type: 'paad:run-start', ok: undefined }, { type: 'paad:run-end', ok: false }]);
+  dom.window.close();
+});
+
+test('an empty AWS answer and a post-turn stream error are failed runs', async () => {
+  const bodies = [
+    'event: done\ndata: {}\n\n',
+    'event: error\ndata: {"error":"upstream stopped"}\n\n',
+  ];
+  for (const body of bodies) {
+    const { dom } = await load(async url => url === '/aws-agent'
+      ? new Response(body, { status: 200 })
+      : new Response(JSON.stringify({ awsAgent: { simulated: true } })));
+    let ended: boolean | undefined;
+    dom.window.addEventListener('paad:run-end', event => { ended = (event as CustomEvent<{ ok: boolean }>).detail.ok; });
+    formSubmit(dom, 'Question');
+    await wait();
+    assert.match(dom.window.document.querySelector('#aws-answer')!.textContent ?? '', /without an answer|upstream stopped/i);
+    assert.match(dom.window.document.querySelector('#aws-answer')!.className, /is-error/);
+    assert.equal(ended, false);
+    dom.window.close();
+  }
+});
