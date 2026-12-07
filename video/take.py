@@ -178,14 +178,18 @@ def main():
         log("cannot read the wording:", e); raise SystemExit(f"take.py: {e}")
     # A live take is published: real hosts, the client id and the runtime id are masked on screen, from the lab's own .env (never written here). No masks, no live take.
     global MASK_SCRIPT, PUBLIC_IMAGES
+    # Offline rehearsals use Mock's own responses. Name a synthetic mask file explicitly;
+    # never fall back to the owner's .env or replay the private captures kept only for old recordings.
+    if (REHEARSE or SAMPLE) and not os.environ.get("MASK_ENV"):
+        raise SystemExit("take.py: set MASK_ENV to a synthetic env file with placeholder values (see video/README.md)")
     env_file = Path(os.environ.get("MASK_ENV", str(Path.home() / "Development/AI-DEMO-Standalone/standalone/privilege-a2a-anthropic-demo-LAB/.env")))
     try:
-        rules = onscreen_mask.mask_rules(env_file)
+        rules = onscreen_mask.mask_rules(env_file, allow_reserved=bool(REHEARSE or SAMPLE))
     except (OSError, onscreen_mask.MaskConfigError) as e:   # every take is masked, the sample too (its fixtures carry real hosts)
         log("no on-screen masks: refusing the take"); raise SystemExit(f"take.py: cannot build the on-screen masks from {env_file} ({type(e).__name__}): a public video must not show real hosts; set MASK_ENV to the lab's .env")
     MASK_SCRIPT = onscreen_mask.mask_script(rules)
     log("on-screen masks:", len(rules["pairs"]), "rules,", len(rules["detect"]), "leak detectors")
-    PUBLIC_IMAGES = public_images([OPENING_SLIDE, CLOSING_SLIDE, *SLIDES.values()], rules)   # before the browser opens: a bad copy stops the take now
+    PUBLIC_IMAGES = {} if REHEARSE else public_images([OPENING_SLIDE, CLOSING_SLIDE, *SLIDES.values()], rules)   # a take refuses unchecked images before the browser opens; rehearsal slides are text only
     log("slide images: redacted copies checked by OCR:", len(PUBLIC_IMAGES))
     profile = tempfile.mkdtemp(prefix="a2a-take-")
     # No "Save password?" bubble in the recording: switch the password manager off in this throw-away profile.
@@ -356,15 +360,8 @@ def main():
                 show_slide(OPENING_SLIDE, extra=4.0, name="opening", cap=36.0)
 
                 # ===================== Part 1: our two agents (A2A with remote agents tab) =====================
-                if SAMPLE:
-                    # The mock lab has no model, so the sample replays two recorded live runs of the chat route (kept in assets/, local only:
-                    # they carry internal hostnames). The tabs, the reel and the trace are still drawn by the lab from those events.
-                    fixtures = {"bob": (Path(__file__).parent / "assets" / "sample-part1-bob.sse").read_text(),
-                                "blocked": (Path(__file__).parent / "assets" / "sample-part1-blocked.sse").read_text()}
-                    def replay(route):
-                        body = json.loads(route.request.post_data or "{}")
-                        route.fulfill(status=200, headers={"Content-Type": "text/event-stream"}, body=fixtures["blocked" if "passenger-records-db" in body.get("message", "") else "bob"])
-                    page.route("**/chat", replay)
+                # Mock produces the same two labelled simulated exchanges. No recorded
+                # tenant traffic is read or replayed during a rehearsal.
                 prepare_page(page); page.goto(APP + "/"); page.wait_for_selector("[data-testid=nav-aws]")
                 set_view(page, THEME, FONT)
                 app_mode = page.evaluate("fetch('/api/info').then(r => r.json()).then(j => j.source)")   # the lab's Mock/Real switch

@@ -28,13 +28,17 @@ Order of work: `SCRIPT.md` (sources first) -> `captions.md` (wording) -> **sampl
 - Part 2 (Custodian to AWS agent tab): two questions that the AWS agent answers, then a deliberately invalid credential that is refused with a 401.
 - The API call reel is opened at the key frames (the decoded token, the message, the challenge).
 
-    # sample: mock stand-ins, headless, labelled SAMPLE (no gateway, no AWS, no model)
+    # sample: Mock responses, headless, labelled SAMPLE (no gateway, no AWS, no model).
+    # MASK_ENV contains only synthetic placeholder hosts, never a real lab environment.
+    printf 'MAIN_AGENT_LLAMACPP_BASE_URL=http://synthetic-gateway.invalid\nTOKEN_URL=https://synthetic-idp.invalid/token\n' > /tmp/a2a-masks.env
     VIDEO_STATE=/tmp/a2a-video ./video/services.sh start      # from the repo root; mock lab on :6981
-    APP_URL=http://127.0.0.1:6981 SAMPLE=1 python3 video/take.py video/out/sample-work   # -> sample.mp4
+    APP_URL=http://127.0.0.1:6981 SAMPLE=1 MASK_ENV=/tmp/a2a-masks.env python3 video/take.py video/out/sample-work   # -> sample.mp4
     VIDEO_STATE=/tmp/a2a-video ./video/services.sh stop
 
-    # rehearsal (fast, no video; REHEARSE_SHOTS=dir keeps a still per caption and slide). Against the live lab it makes the live calls.
-    APP_URL=http://127.0.0.1:6981 REHEARSE=1 SAMPLE=1 REHEARSE_SHOTS=video/out/shots python3 video/take.py video/out/rehearse
+    # rehearsal (fast, no video; REHEARSE_SHOTS=dir keeps a still per caption and slide).
+    # Point APP_URL only at your own isolated Mock server. Image slides are text only;
+    # a real recording still OCR-checks every private asset before opening the browser.
+    APP_URL=http://127.0.0.1:6981 REHEARSE=1 SAMPLE=1 MASK_ENV=/tmp/a2a-masks.env REHEARSE_SHOTS=video/out/shots python3 video/take.py video/out/rehearse
 
     # live takes, one per screen (the lab on :6881 in Real mode with the LIVE route): exact-size headless recording is the default
     HEADLESS_REAL=1 PROFILE=monitor python3 video/take.py <dir>   # 1920x1080, app text L, large slides

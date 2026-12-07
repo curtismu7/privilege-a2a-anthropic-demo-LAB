@@ -19,8 +19,8 @@ real data.
 ## Before the demo
 
 - Stack up: `docker compose up -d` in the lab directory; check
-  `http://127.0.0.1:6881/` (or the lab-proxy URL) answers, and the mode badge
-  on the page says **Real** and `claude-sonnet-4-5` / `A2A Bearer configured`.
+  `http://127.0.0.1:6881/` (or the lab-proxy URL) answers, and the shell's mode
+  control says **Real**. Its first-open pop-up states that the Real routes are in use.
 - Wait ~5 minutes after any Privilege console change (key renames, policy
   edits) before demoing — gateway propagation is that slow, and a fresh key
   answers 401 until it lands.
@@ -97,6 +97,13 @@ the README section of the same name); in Mock both turns are simulated and say s
 - The toggle shows an error: the page shows the key's real state. A failed
   re-arm is shown and tried again at the next 120 s mark while the key reads
   off; a failed toggle write is not retried: press it again or restart the lab.
+
+## Finding the controls
+
+- **Mode:** the shell's neutral Mock | Real control. Use the locked Real tooltip's setup-guide link when Real is unavailable; a failed switch also offers that link in its note.
+- **Theme and text size:** the shell's single View menu. **Start over** clears the chat, trace, and completed conversation.
+- **Teaching:** Help opens the About view with the wiring diagram, prompt-proof details, and the AWS/Bedrock reading guides. The AWS page keeps only short scenario prompts and its runnable controls.
+- **Story:** Demo | Story opens the guided walk. **Play for me** waits for a viewer to start it, acts only on the scripted buttons, and does not resume after a reload.
 
 ## Reading the screens
 
