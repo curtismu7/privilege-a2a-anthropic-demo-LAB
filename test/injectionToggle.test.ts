@@ -205,6 +205,62 @@ test('re-arm: a timed re-arm that fails arms the next one, so the key is not lef
   }
 });
 
+test('an off write that lands but never answers, with the read-back down too, still arms the re-arm (state shown unknown)', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    let stored: ReturnType<typeof keyObject> = keyObject(true);
+    let consoleDown = false;
+    let putsLeftUnanswered = 1;
+    // Measured live: the console can store a write and then not answer within the limit.
+    const transport: AdminTransport = async (method, _path, body) => {
+      if (consoleDown) throw new Error('the admin API did not answer within 45 s');
+      if (method === 'GET') return { status: 200, body: JSON.stringify(stored) };
+      stored = JSON.parse(String(body));
+      if (putsLeftUnanswered === 0) return { status: 200, body: '{}' };
+      putsLeftUnanswered -= 1; consoleDown = true;
+      throw new Error('the admin API did not answer within 45 s');
+    };
+    const toggle = createInjectionToggle({ backend: realBackend(toggleSettings(ENV), transport), keyName: KEY, simulated: false, log: quiet });
+    await toggle.refresh();
+    const r = await toggle.set(false);
+    assert.equal(r.ok, false);
+    assert.equal(stored.Spec.AIGuardConfig.Enabled, false);
+    assert.equal(r.state.enabled, null, 'the lab does not keep showing on');
+    assert.ok(r.state.rearmAt, 'a re-arm is armed');
+
+    // The console recovers; the re-arm turns the guardrail back on.
+    consoleDown = false;
+    mock.timers.tick(REARM_MS);
+    for (let i = 0; i < 10; i += 1) await new Promise(setImmediate);
+    assert.equal(stored.Spec.AIGuardConfig.Enabled, true);
+    assert.equal(toggle.state().enabled, true);
+    assert.equal(toggle.state().rearmAt, null);
+    toggle.dispose();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('start-up re-arm with the console down arms the next re-arm, so a key left off is retried', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const opts: { getStatus?: number } = { getStatus: 503 };
+    const admin = stubAdmin(false, opts);
+    const toggle = realToggle(admin);
+    const r = await toggle.startup();
+    assert.equal(r.ok, false);
+    assert.equal(r.state.lastError?.during, 'start-up');
+    assert.ok(r.state.rearmAt);
+    delete opts.getStatus;
+    mock.timers.tick(REARM_MS);
+    for (let i = 0; i < 10; i += 1) await new Promise(setImmediate);
+    assert.equal(admin.stored().Spec.AIGuardConfig.Enabled, true);
+    toggle.dispose();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
 test('start-up re-arm: a key left off is turned on; a key already on is not written', async () => {
   const off = stubAdmin(false);
   const r = await realToggle(off).startup();

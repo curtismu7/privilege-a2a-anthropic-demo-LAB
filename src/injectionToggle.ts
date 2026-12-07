@@ -2,7 +2,7 @@
 // It flips ONE field, AIGuardConfig.Enabled (the whole AI Guard on that key), on ONE key, INJECTION_TOGGLE_KEY, through the Privilege admin API on the
 // server side (the browser never gets admin access). Every flip is GET-modify-PUT of the whole object, then a re-read: the read-back
 // is the state shown. Flips are serialized. Turning it off arms a 120 s re-arm; the server also re-arms at start-up. Failures are
-// reported, never retried in a loop. Mock is the same object over an in-memory flag: no network.
+// reported, never retried in a loop; when a failed write cannot be read back (it may have landed), the re-arm is armed anyway. Mock is the same object over an in-memory flag: no network.
 // Why not Detectors.webhook alone (measured live 2026-12-07): with only the webhook off, the request passes and the model leaks, but the
 // gateway's built-in detector then blocks the RESPONSE (content_blocked, malicious_content), so the viewer never sees the leak.
 import { randomUUID } from 'node:crypto';
@@ -209,8 +209,9 @@ export function createInjectionToggle(o: { backend: Backend; keyName: string; si
     queue = next.catch(() => undefined);
     return next;
   };
-  const reread = async (): Promise<void> => {
-    try { enabled = await o.backend.readEnabled(); readAt = now(); } catch { /* keep the last known value; the write error is what is shown */ }
+  /** After a failed write: true when the key could be read back. The write error is what is shown either way. */
+  const reread = async (): Promise<boolean> => {
+    try { enabled = await o.backend.readEnabled(); readAt = now(); return true; } catch { return false; }
   };
   const fail = (during: ToggleError['during'], error: unknown): string => {
     const message = error instanceof Error ? error.message : String(error);
@@ -246,8 +247,13 @@ export function createInjectionToggle(o: { backend: Backend; keyName: string; si
         return { ok: true, state: state() };
       } catch (error) {
         const message = fail(during, error);
-        await reread();
-        followReadBack();
+        if (await reread()) followReadBack();
+        else {
+          // Neither the write's answer nor a read-back came: the write may have landed (a timeout after the console stored it), so
+          // the state is unknown. If it could have left the guardrail off, keep a re-arm armed; the re-arm only ever writes on.
+          enabled = null;
+          if ((!on || during !== 'toggle') && rearmAt === null) armRearm();
+        }
         return { ok: false, state: state(), error: message };
       }
     }),
