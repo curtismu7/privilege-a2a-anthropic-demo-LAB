@@ -139,6 +139,58 @@ test('live 400, 401, 403 and 429 HTTP responses are red completed refusals on ev
   }
 });
 
+test('the refusal button reports a fatal response as a failed run', async () => {
+  for (const status of [500, undefined]) {
+    const body = `event: trace\ndata: ${JSON.stringify({ kind: 'error', text: 'Request failed', detail: 'upstream stopped', ...(status ? { wire: { status } } : {}) })}\n\nevent: error\ndata: {"error":"upstream stopped"}\n\n`;
+    const { dom } = await load(async url => url === '/aws-agent'
+      ? new Response(body, { status: 200 })
+      : new Response(JSON.stringify({ awsAgent: { simulated: false } })));
+    let ended: boolean | undefined;
+    dom.window.addEventListener('paad:run-end', event => { ended = (event as CustomEvent<{ ok: boolean }>).detail.ok; });
+    (dom.window.document.querySelector('#aws-refuse') as HTMLButtonElement).click();
+    await wait();
+    assert.equal(ended, false, `status ${status ?? 'missing'} must fail the refusal-button run`);
+    assert.match(dom.window.document.querySelector('#aws-answer')!.className, /is-error/);
+    dom.window.close();
+  }
+});
+
+test('an Agent Card refusal does not hide a later fatal AWS response', async () => {
+  for (const status of [500, undefined]) {
+    const traces = [
+      { kind: 'card', text: 'Agent Card refused', wire: { status: 403 } },
+      { kind: 'error', text: 'Request failed', detail: 'upstream stopped', ...(status ? { wire: { status } } : {}) },
+    ];
+    const body = traces.map(data => `event: trace\ndata: ${JSON.stringify(data)}\n\n`).join('') + 'event: error\ndata: {"error":"upstream stopped"}\n\n';
+    const { dom } = await load(async url => url === '/aws-agent'
+      ? new Response(body, { status: 200 })
+      : new Response(JSON.stringify({ awsAgent: { simulated: false } })));
+    let ended: boolean | undefined;
+    dom.window.addEventListener('paad:run-end', event => { ended = (event as CustomEvent<{ ok: boolean }>).detail.ok; });
+    formSubmit(dom, 'Question');
+    await wait();
+    assert.equal(ended, false, `status ${status ?? 'missing'} after a card refusal must fail the run`);
+    dom.window.close();
+  }
+});
+
+test('a later refusal does not erase an earlier fatal AWS failure', async () => {
+  const traces = [
+    { kind: 'error', text: 'A2A delegation failed', detail: 'HTTP 500', wire: { status: 500 } },
+    { kind: 'error', text: 'Agent request failed', detail: 'HTTP 403', wire: { status: 403 } },
+  ];
+  const body = traces.map(data => `event: trace\ndata: ${JSON.stringify(data)}\n\n`).join('') + 'event: error\ndata: {"error":"HTTP 403"}\n\n';
+  const { dom } = await load(async url => url === '/aws-agent'
+    ? new Response(body, { status: 200 })
+    : new Response(JSON.stringify({ awsAgent: { simulated: false } })));
+  let ended: boolean | undefined;
+  dom.window.addEventListener('paad:run-end', event => { ended = (event as CustomEvent<{ ok: boolean }>).detail.ok; });
+  formSubmit(dom, 'Question');
+  await wait();
+  assert.equal(ended, false);
+  dom.window.close();
+});
+
 test('an empty AWS answer and a post-turn stream error are failed runs', async () => {
   const bodies = [
     'event: done\ndata: {}\n\n',

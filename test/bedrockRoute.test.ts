@@ -101,6 +101,7 @@ test('every scenario streams its trace events in order, then token and done (ans
       assert.deepEqual(tail, ['error'], s.id);
       assert.equal(frames.at(-1)?.data.error, expected.error);
       assert.equal(frames.at(-1)?.data.blocked, expected.outcome === 'blocked' ? true : undefined, s.id);
+      assert.equal(frames.at(-1)?.data.outcome, expected.outcome, s.id);
     }
   }));
 });

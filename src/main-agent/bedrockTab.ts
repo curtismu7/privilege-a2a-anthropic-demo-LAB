@@ -217,12 +217,12 @@ async function run(text){
           var p=JSON.parse(data);
           if(ev==='trace')onTrace(p);
           else if(ev==='token'){answer.textContent+=String(p.text||'')}
-          else if(ev==='error'){answer.className='aws__answer '+(p.blocked?'is-blocked':'is-error');answer.textContent=String(p.error||'')}
+          else if(ev==='error'){failed=!p.blocked&&p.outcome!=='refused';answer.className='aws__answer '+(p.blocked?'is-blocked':'is-error');answer.textContent=String(p.error||'')}
         }
         cut=buf.indexOf('\n\n');
       }
     }
-    if(!answer.textContent){answer.className='aws__answer is-error';answer.textContent='The run ended without an answer.'}
+    if(!answer.textContent){failed=true;answer.className='aws__answer is-error';answer.textContent='The run ended without an answer.'}
   }catch(err){
     failed=true;
     if(!ctl.signal.aborted){answer.className='aws__answer is-error';answer.textContent='Request failed: '+err.message;setState('main','error','stopped')}

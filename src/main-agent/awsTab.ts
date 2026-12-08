@@ -167,7 +167,7 @@ loadRoute();window.addEventListener('paad:mode',loadRoute);
 
 var trace=document.getElementById('aws-trace'),answer=document.getElementById('aws-answer'),form=document.getElementById('aws-form'),input=document.getElementById('aws-input'),send=document.getElementById('aws-send');
 var empty=trace.textContent,inflight=null,refused=false;
-function refusalStatus(t){var status=Number(t.wire&&t.wire.status);if([400,401,403,429].includes(status))refused=true}
+function refusalStatus(t){return t.kind==='error'&&[400,401,403,429].includes(Number(t.wire&&t.wire.status))}
 function clearView(){answer.textContent='';answer.className='aws__answer';trace.textContent='';resetFlow()}
 function wireBlock(label,body){
   var d=document.createElement('details');d.className='aws__wire';var s=document.createElement('summary');s.textContent=label;d.appendChild(s);
@@ -218,7 +218,7 @@ function onTrace(t){
 async function run(text,refusal){
   var started=false,failed=false;
   text=text.trim();if(!text||send.disabled||inflight)return;
-  refused=refusal===true;
+  refused=false;
   var ctl=new AbortController();inflight=ctl;
   window.dispatchEvent(new CustomEvent('paad:run-start'));
   clearView();setState('custodian','ok','acting');setState('main','working');
@@ -238,9 +238,9 @@ async function run(text,refusal){
         frame.split('\n').forEach(function(line){if(line.indexOf('event: ')===0)ev=line.slice(7);else if(line.indexOf('data: ')===0)data+=line.slice(6)});
         if(data){
           var p=JSON.parse(data);
-          if(ev==='trace'){refusalStatus(p);onTrace(p)}
+          if(ev==='trace'){if(p.kind==='error'){refused=refusalStatus(p);if(!refused)failed=true}onTrace(p)}
           else if(ev==='token'){answer.textContent+=String(p.text||'')}
-          else if(ev==='error'){failed=!refused;answer.className='aws__answer is-error';answer.textContent=String(p.error||'The run failed.')}
+          else if(ev==='error'){failed=failed||!refused;answer.className='aws__answer is-error';answer.textContent=String(p.error||'The run failed.')}
         }
         cut=buf.indexOf('\n\n');
       }

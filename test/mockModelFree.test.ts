@@ -113,6 +113,9 @@ test('Mock /chat: every case prompt and a paraphrase get a simulated run, and no
     assert.equal(/Model not configured|stub: not a real model/.test(sse), false);
   });
   assert.deepEqual(hits.slice(before), [], 'Mock sent nothing to the model or any outbound address');
+  const frames = runs[0].split('\n\n').filter(frame => frame.startsWith('event: trace\ndata: {')).map(frame => JSON.parse(frame.slice(frame.indexOf('data: ') + 6)) as { obs?: Array<{ layer: string; outcome: string }> });
+  const blocked = frames.find(frame => frame.obs?.some(row => row.outcome === 'blocked'))?.obs ?? [];
+  assert.deepEqual(blocked.map(row => [row.layer, row.outcome]), [['privilege', 'blocked'], ['gateway', 'blocked']], 'the replay carries its existing blocked evidence to both the run UI and observability');
   const reset = await post('/chat/reset', { sessionId: 'mock-run-1' });
   assert.deepEqual(JSON.parse(reset), { ok: true, deleted: 0 }, 'Mock makes no saved model history; Start over is idempotent');
 });

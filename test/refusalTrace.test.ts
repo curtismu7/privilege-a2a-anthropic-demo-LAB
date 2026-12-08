@@ -51,6 +51,8 @@ test('Real chat records a loopback Anthropic 403 as a red HTTP refusal trace, no
       MAIN_AGENT_HOST: '127.0.0.1', MAIN_AGENT_PORT: String(port), AWS_MOCK_PORT: String(port + 1),
       MAIN_AGENT_PROVIDER: 'anthropic', MAIN_AGENT_KEY: 'test-only-loopback-key',
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${upstreamPort}`,
+      WORKER_AGENT_PORT: String(port + 1),
+      WORKER_A2A_URL: `http://127.0.0.1:${upstreamPort}/a2a`, WORKER_TRACE_URL: `http://127.0.0.1:${upstreamPort}/trace`,
     },
     stdio: 'ignore',
   });

@@ -131,6 +131,18 @@ test('Real ordinary AWS and A2A HTTP refusals reach the existing UI', async () =
     assert.match(chat.trace, /HTTP 403: .*This credential is refused/);
     assert.doesNotMatch(chat.trace, /Worker trace unavailable/);
     assert.ok(a2aRequests > 0, 'the A2A refusal was observed at the JSON-RPC boundary');
+    const response = await fetch(`${base}/chat`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'Test refusal', mode: 'real' }),
+    });
+    const frames = (await response.text()).split('\n\n').filter(Boolean).map(frame => ({
+      event: /^event: (.*)$/m.exec(frame)?.[1] ?? 'message',
+      data: JSON.parse(frame.split('\n').filter(line => line.startsWith('data: ')).map(line => line.slice(6)).join('')),
+    }));
+    const delegation = frames.find(frame => frame.event === 'trace' && frame.data.text === 'A2A delegation failed');
+    assert.ok(delegation, 'the terminal A2A delegation error trace is sent');
+    assert.deepEqual(delegation.data.wire, { status: 403 });
+    assert.equal(frames.at(-1)?.event, 'done');
   } finally {
     child.kill('SIGTERM');
     await Promise.race([once(child, 'exit'), delay(3000)]);

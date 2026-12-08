@@ -64,7 +64,7 @@ function entitlementsRun(userId: string, question: string): SimulatedRun {
 export function simulatedRunFor(id: MockCaseId, question: string): SimulatedRun {
   if (id === 'resource') {
     return build(question, 'get_access_grants', '{"resource":"passenger-records-db"}',
-      { delayMs: 500, event: 'trace', payload: { kind: 'error', text: 'get_access_grants failed', detail: 'Streamable HTTP error: Error POSTing to endpoint: {"error":{"code":"content_blocked","message":"response blocked by security policy"}}', from: 'mcp', to: 'analyst' } },
+      { delayMs: 500, event: 'trace', payload: { kind: 'error', text: 'get_access_grants failed', detail: 'Streamable HTTP error: Error POSTing to endpoint: {"error":{"code":"content_blocked","message":"response blocked by security policy"}}', from: 'mcp', to: 'analyst', obs: [{ layer: 'privilege', outcome: 'blocked', message: "A tool reply was stopped on its way back: the gateway's content check said it was blocked (simulated)" }, { layer: 'gateway', outcome: 'blocked', message: 'The gateway did not pass the tool reply from mcp to analyst (simulated)' }] } },
       BLOCKED_ANSWER, 'blocked');
   }
   if (id === 'bob') {

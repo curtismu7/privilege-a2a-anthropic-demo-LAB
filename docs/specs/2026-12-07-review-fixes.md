@@ -1,6 +1,6 @@
 # Final UI review fixes spec
 
-**Status:** implemented; full suite, focused regressions, browser, dark/light Story, Play-for-me and take rehearsal are green. Exact-head independent reviews are pending, 2026-12-07. **Owner:** curtismu7. **Tier:** 2.
+**Status:** implemented; the final-source full suite, dark/light Story, Play-for-me, phone Story/Reset and take rehearsal are green. Exact-head independent reviews are pending, 2026-12-07. **Owner:** curtismu7. **Tier:** 2.
 
 ## Goal
 
@@ -63,6 +63,13 @@ No vendored edits, Real provider changes, injection toggle/key changes, new depe
 3. Start over closes an open evidence-dialog backdrop on chat, AWS or Bedrock and clears the relevant evidence. No vendored Reel change.
 4. Desktop chat retains at least 12 rem of transcript and does not shrink its prompt cards. Real-browser geometry, not CSS assertion alone, is the acceptance evidence.
 5. `test/refusalRun.test.ts`, `test/refusalTrace.test.ts` and `test/resetReelDialog.test.ts` exercise loopback Real/stub integrations and the actual Reset dialogs. The latest focused selection passes 35/35 and the full suite passes 458 Node + 8 brand + 267 web = 733 tests.
+
+## 2026-12-07 structured simulator outcomes and review follow-up
+
+1. Fatal chat outcomes are latched: a recovered answer, a subsequent refusal or a refusal button/card cannot erase a transport, 5xx, stream or empty-response failure. Bedrock guardrail blocks and structured simulator refusal outcomes are completed runs; unlabelled SSE errors and empty answers remain failed runs. Both single-object and list-form `obs` evidence are classified; a non-empty list completes an error only when every row has the same `blocked` or `refused` outcome, so mixed evidence cannot erase a failure.
+2. A2A HTTP error text preserves status but replaces the bearer and JWT segments, including a short echoed fragment, before traces or provider tool results receive it. Tests use a synthetic bearer echoed by a loopback stub.
+3. The simulator's existing trace `obs.outcome` and terminal Bedrock `outcome` (`refused`/`blocked`) carry intentional results to the own-UI glue. The Mock blocked replay carries the same Privilege/gateway blocked evidence its observability tests already require, with no change to the shared readers or their vendored bytes. Story sees a completed blocked demonstration, not a failed request. Success is never inferred from error text or an HTTP status alone; arbitrary SSE errors and real 5xx/transport failures remain failures. Failing-first coverage is in `test/chatStreamUi.test.ts`, `test/bedrockRunEvents.test.ts`, `test/bedrockRoute.test.ts`, `test/mockModelFree.test.ts` and `test/a2aClient.test.ts`.
+4. Final-source evidence: **468 Node + 8 shared-brand + 267 web = 743 tests**, including the production build; **38/38** combined replay/observability/run-outcome/route regressions; **34/34** functional browser checks; **26/26** geometry/Reset checks; and **98/98** broad Real/provider/record checks. The run-status changes do not alter layout. A real-browser blocked-chip probe gives `/chat` 200, no errors and `Run complete. Read the response and its evidence.` Phone Story/Reset passes **10/10** against the final rebuilt Mock stack. Dark/light Story each complete **50 bubbles + 11 slides**, reach `done`, and report zero warnings, problems or console errors; unattended Play reaches `done`; take rehearsal reports `ok: true`, `refusal_ok: true` and `mask_leaks: 0`. Representative blocked, phone-AWS and light-theme Bedrock refusal screenshots were inspected.
 
 ## Conflict recorded
 

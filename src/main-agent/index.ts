@@ -397,7 +397,7 @@ app.post('/bedrock', async (req: Request, res: Response) => {
     sendSse(res, 'token', { text: run.answer });
     sendSse(res, 'done', {});
   } else {
-    sendSse(res, 'error', { error: run.error, ...(run.outcome === 'blocked' ? { blocked: true } : {}) });
+    sendSse(res, 'error', { error: run.error, outcome: run.outcome, ...(run.outcome === 'blocked' ? { blocked: true } : {}) });
   }
   if (!res.writableEnded) res.end();
 });

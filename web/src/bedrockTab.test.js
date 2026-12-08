@@ -94,7 +94,7 @@ describe("the Bedrock tab's script", () => {
     expect($("bedrock-answer").className).toBe("aws__answer is-error");
     expect($("bedrock-answer").textContent).toMatch(/^HTTP 502 · \{"error":"upstream_unreachable"\}/);
     expect(events.map((e) => e[0])).toEqual(["paad:run-start", "paad:run-end", "paad:run-done"]);
-    expect(events[1][1]).toEqual({ ok: true });
+    expect(events[1][1]).toEqual({ ok: false });
   });
 
   test("blocked runs carry is-blocked; the guardrail node says why; an answered run is plain", async () => {
