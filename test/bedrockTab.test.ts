@@ -123,6 +123,7 @@ test('CallWithBearerToken is qualified by the IAM setting, and the IAM-off case 
 });
 
 test('the Bedrock tab text stays at 13px or more at every supported root size, and the markup has no inline style', () => {
+  assert.doesNotMatch(BEDROCK_TAB_CSS, /font-size\s*:\s*(?:12px|0\.75rem)\b/, 'a 12px rule must fail this guard');
   for (const root of [14, 16, 18]) {
     const sizes = [...BEDROCK_TAB_CSS.matchAll(/font-size:max\(13px,([\d.]+)rem\)/g)].map((m) => Math.max(13, Number(m[1]) * root));
     assert.ok(sizes.length > 0 && Math.min(...sizes) >= 13, `smallest is ${Math.min(...sizes)}px at the ${root}px root`);

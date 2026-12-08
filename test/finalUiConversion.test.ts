@@ -16,12 +16,18 @@ test('the served page inlines the exact current shared stylesheet, followed by s
   assert.equal(served, shared, 'no hand-pasted token or base-rule copy');
   assert.ok(page.includes('<style id="lab-ui">'), 'lab rules follow the shared bytes in their own block');
   assert.ok(page.indexOf('id="shared-ui"') < page.indexOf('id="lab-ui"'));
+  assert.ok(page.indexOf('id="shared-ui"') < page.indexOf('href="/web/assets/topmenu.css"'), 'kit CSS follows the shared foundation');
+  assert.ok(page.indexOf('href="/web/assets/topmenu.css"') < page.indexOf('id="lab-ui"'), 'lab integration CSS follows the kit');
   assert.equal(page.match(/<style id="shared-ui">/g)?.length, 1);
 });
 
-test('the old inline palette and simulation banner are gone; status has one persistent live region', () => {
-  const lab = page.slice(page.indexOf('<style id="lab-ui">'), page.indexOf('<style id="jsonpane-css">'));
-  assert.doesNotMatch(lab, /--(?:bg|surface|panel|card|th-bg|control-bg|muted)\s*:|background:#10131b|#8976ef|#9888ff/);
+test('the old inline palette and simulation banner are gone, including the served JSON pane; status has one persistent live region', () => {
+  const lab = page.slice(page.indexOf('<style id="lab-ui">'), page.indexOf('</head>'));
+  assert.doesNotMatch(lab, /--(?:bg|surface|panel|card|th-bg|control-bg|muted)\s*:|background:#10131b|#8976ef|#9888ff|#171b25|#232937/);
+  const json = page.slice(page.indexOf('<style id="jsonpane-css">'), page.indexOf('</style>', page.indexOf('<style id="jsonpane-css">')));
+  assert.equal(json, `<style id="jsonpane-css">\n${readFileSync(new URL('../web/src/components/JsonPane.css', import.meta.url), 'utf8')}\n`, 'classic and React panes serve the same unmodified shared kit');
+  assert.doesNotMatch(json, /font-size:\s*(?:11px|12px|\.7[0-9]*rem|\.8[0-4]*rem)|font-style:\s*italic|border-left:\s*[23]px/);
+  assert.ok(json.includes('var(--text-body)') && json.includes('var(--status-info)'), 'the JSON pane uses the shared theme, not a dark-only palette');
   assert.doesNotMatch(page, /class="banner"|status-strip \.banner/);
   assert.match(page, /id="run-verdict" class="run-verdict" role="status"/);
 });
@@ -54,10 +60,10 @@ test('teaching text lives in About rather than the default demo view; the page h
   assert.match(page, /<h2>About this demo<\/h2>/);
 });
 
-test('desktop bounds its reading area so the transcript scrolls; the hidden input label does not display', () => {
+test('the document owns page overflow, so the transcript and expanded evidence never squeeze each other; the hidden input label does not display', () => {
   const lab = page.slice(page.indexOf('<style id="lab-ui">'), page.indexOf('<style id="jsonpane-css">'));
-  assert.match(lab, /body\{[^}]*height:100vh;/);
-  assert.match(lab, /@media\(max-width:850px\)\{body\{height:auto;min-height:100vh\}/);
+  assert.doesNotMatch(lab, /body\{[^}]*(?<!min-)height:100vh;/);
+  assert.match(lab, /@media\(max-width:850px\)\{body\{min-height:100vh\}/);
   assert.match(lab, /\.sr-only\{[^}]*position:absolute[^}]*width:1px[^}]*height:1px[^}]*clip-path:inset\(50%\)/);
 });
 

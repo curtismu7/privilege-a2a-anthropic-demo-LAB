@@ -179,7 +179,8 @@ function sendSse(res: Response, event: string, payload: unknown): void {
 export function httpStatusOf(error: unknown): number | undefined {
   if (error instanceof Anthropic.APIError) return error.status;
   if (error && typeof error === 'object') {
-    const candidates = Array.isArray(error) ? error : [error, (error as { errors?: unknown }).errors, (error as { cause?: unknown }).cause];
+    const nested = (error as { errors?: unknown }).errors;
+    const candidates = [...(Array.isArray(error) ? error : [error]), ...(Array.isArray(nested) ? nested : [nested]), (error as { cause?: unknown }).cause];
     for (const candidate of candidates) {
       if (candidate && typeof candidate === 'object' && typeof (candidate as { status?: unknown }).status === 'number') return (candidate as { status: number }).status;
     }

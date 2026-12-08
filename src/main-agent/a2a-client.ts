@@ -10,13 +10,33 @@ import {
 } from '@a2a-js/sdk/client';
 
 function scrubCredential(bearer: string, value: string): string {
-  // Compare whole credential-like tokens, not arbitrary substrings. When ordinary prose is exactly
-  // identical to credential material, security takes precedence over diagnostic fidelity.
-  return value.replace(/[A-Za-z0-9_~+/=-]{8,}/g, candidate => {
-    // Exact standalone echoes include a token truncated at the 1000-character error cap. Avoid
-    // arbitrary substring matching: diagnostic prose is security-sanitized, not reversible text.
-    return bearer.includes(candidate) ? '[credential]' : candidate;
-  });
+  // Replace labelled and complete values first: they may be preceded by =, /, + or a Bearer label.
+  // The NUL marker stays outside the candidate alphabet until all replacements are done.
+  const labelled = value.replace(/\bBearer[\s]+[A-Za-z0-9._~+/=-]+/gi, '\0');
+  const exact = bearer ? labelled.split(bearer).join('\0') : labelled;
+  return exact.replace(/[A-Za-z0-9._~+/=-]+/g, candidate => {
+    // Remove trailing diagnostic punctuation before finding a field label. Otherwise the last
+    // separator can be the suffix itself, leaving an empty token and an unmasked fragment.
+    const trailing = candidate.match(/[._~+=/-]+$/)?.[0] ?? '';
+    const withoutTrailing = candidate.slice(0, candidate.length - trailing.length);
+    // A field label may share the fragment's token (api_key=<prefix>, key/<prefix>).
+    const separator = Math.max(withoutTrailing.lastIndexOf('='), withoutTrailing.lastIndexOf('/'), withoutTrailing.lastIndexOf('+'));
+    const label = withoutTrailing.slice(0, separator + 1);
+    const token = withoutTrailing.slice(separator + 1);
+    // Leading diagnostic punctuation may touch a truncated fragment too.
+    const fragment = token.replace(/^[._~-]+/g, '');
+    const leading = token.slice(0, token.indexOf(fragment));
+    // An upstream error cut at the response cap may leave just a short edge of a longer key.
+    // A complete short key was already replaced above; do not redact every character it contains.
+    const truncatedEdge = fragment.length > 0 && bearer.length >= 8 && (bearer.startsWith(fragment) || bearer.endsWith(fragment));
+    // With no field/Bearer label, an ordinary lowercase interior word is not identifiable as key material.
+    // A short edge fragment remains credential evidence, even when it happens to spell a word.
+    // Hyphenated, dotted, numeric and labelled fragments still follow the credential-match rules.
+    const ordinaryWord = label === '' && fragment.length >= 8 && /^[a-z]+$/.test(fragment) && !truncatedEdge;
+    return !ordinaryWord && fragment !== '' && bearer.includes(fragment) && (fragment.length >= 8 || truncatedEdge)
+      ? `${label}${leading}\0${trailing}`
+      : candidate;
+  }).replaceAll('\0', '[credential]');
 }
 
 function authenticatedFetch(bearer: string): typeof fetch {

@@ -66,6 +66,7 @@ test('the introduction prompt comes first, sends only its question and keeps the
 });
 
 test('the tab text stays at 13px or more at every supported root size', () => {
+  assert.doesNotMatch(AWS_TAB_CSS, /font-size\s*:\s*(?:12px|0\.75rem)\b/, 'a 12px rule must fail this guard');
   for (const root of [14, 16, 18]) {
     const sizes = [...AWS_TAB_CSS.matchAll(/font-size:max\(13px,([\d.]+)rem\)/g)].map((m) => Math.max(13, Number(m[1]) * root));
     assert.ok(sizes.length > 0);

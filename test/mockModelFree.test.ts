@@ -175,6 +175,19 @@ test('Mock /aws-agent: the local stand-in answers; no token mint, no key and no 
   assert.deepEqual(hits.slice(before), []);
 });
 
+test('Mock /bedrock: the local simulation answers without reaching any configured provider or outbound route', async () => {
+  await setMode('mock');
+  const before = hits.length;
+  const viaBody = await post('/bedrock', { message: 'What makes a shared service account risky?', mode: 'mock' });
+  const viaTab = await post('/bedrock', { message: 'What makes a shared service account risky?' });
+  for (const sse of [viaBody, viaTab]) {
+    assert.match(sse, /simulated/i);
+    assert.equal(events(sse).at(-1), 'done', sse.slice(0, 600));
+    assert.equal(/fake-key|stub: not a real model/i.test(sse), false);
+  }
+  assert.deepEqual(hits.slice(before), []);
+});
+
 test('Real is unchanged: a Real /chat still calls the model', async () => {
   const before = hits.length;
   const sse = await post('/chat', { message: 'Review access on passenger-records-db', mode: 'real' });

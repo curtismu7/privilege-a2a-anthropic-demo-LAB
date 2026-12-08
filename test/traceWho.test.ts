@@ -17,15 +17,19 @@ test('the trace panel gets the wider share of the page and the chat is narrower,
   assert.ok(!page.includes('grid-template-columns:minmax(0,1fr) 25rem'), 'the old fixed 25rem panel is gone');
 });
 
-test('desktop bounds its own scrolling grid tracks instead of growing under the run-observability drawer', () => {
-  assert.match(page, /#panel-review\{flex:1;min-height:0;display:grid;grid-template-columns:minmax\(0,2fr\) minmax\(0,3fr\);grid-template-rows:auto minmax\(0,1fr\)/);
+test('the page scrolls, only messages scroll inside themselves, and evidence stays uncapped', () => {
+  assert.doesNotMatch(page, /body\{margin:0;height:100vh/);
+  assert.match(page, /#panel-review\{flex:none;display:grid;grid-template-columns:minmax\(0,2fr\) minmax\(0,3fr\);grid-template-rows:auto auto\}/);
   assert.match(page, /#chat\{display:flex;flex-direction:column;min-width:0;min-height:0\}/);
-  assert.match(page, /#tracePane\{display:flex;flex-direction:column;min-width:0;min-height:0;border-left:1px solid var\(--border\)/);
   assert.match(page, /#trace\{display:flex;flex-direction:column;/, 'trace evidence keeps its natural height rather than becoming another inner scroller');
-  assert.match(page, /@media\(min-width:851px\)\{[^@]*#panel-review\{flex:none;grid-template-rows:auto auto\}/, 'whether the log dock is open or closed, full-height desktop trace flows below it rather than painting over it');
-  assert.match(page, /@media\(min-width:851px\)\{[^@]*#chat\{height:calc\(100vh - 14rem\);overflow-y:auto\}/, 'the viewport-bounded desktop chat scrolls its own small-screen overflow, never over the log dock');
+  assert.ok(!/#chat\{[^}]*height:calc/.test(page), 'the injection controls and answer are not squeezed by a fixed chat column');
   assert.ok(!/#trace\{[^}]*(?:max-height|overflow:auto|overflow:hidden)/.test(page), 'no cap or inner scroll on trace evidence');
-  assert.match(page, /\.run-obs-wrap\[open\] \.run-obs-body\{max-height:min\(40vh,28rem\);overflow:auto\}/, 'the lab-owned log mount scrolls its own overflow instead of the replaced details element');
+  const declarations = page.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(!/(?:run-obs-body|trace|trace-detail|reel__pre|json)[^\{]*\{[^}]*max-height:(?!\s*none\s*;)\s*[^;}]+/.test(declarations), 'neither evidence nor the observability dock has a viewport cap');
+  assert.match(page, /\.aws\{flex:none;min-height:0;overflow:visible;/, 'AWS and Bedrock answers stay in the page flow below the drawer');
+  assert.doesNotMatch(page, /\.role\.a2a\{[^}]*(?:accent|danger)/, 'A2A handoff is neutral, not a red denial');
+  assert.match(page, /function traceTitle\(t\)/);
+  assert.match(page, /function traceMethod\(t\)/);
 });
 
 test('the trace text is at least 1rem, with a 0.875rem detail line and no text under 13px', () => {
@@ -70,12 +74,12 @@ test('the panel names the custodian and the subagent it calls, in a header block
 });
 
 test('on a narrow screen the evidence stacks under the chat and is never capped', () => {
-  const m = page.match(/@media\(max-width:850px\)\{body\{[^}]*\}#panel-review\{([^}]*)/);
+  const m = page.match(/@media\(max-width:850px\)\{body\{min-height:100vh\}#panel-review\{([^}]*)/);
   assert.ok(m, 'the narrow rule exists');
   assert.match(m[1], /grid-template-columns:minmax\(0,1fr\)/);
   assert.ok(!page.includes('#tracePane{display:none}'), 'the panel is not hidden');
   assert.match(page, /@media\(max-width:850px\)[^{]*\{[^@]*#messages\{flex:0 1 auto;min-height:8rem\}/);
-  assert.ok(!/(?:trace|trace-detail|reel__pre|json)[^\{]*\{[^}]*max-height/.test(page), 'only the transcript and dialogs may have viewport caps');
+  assert.ok(!/(?:trace|trace-detail|reel__pre|json)[^\{]*\{[^}]*max-height:(?!\s*none\s*;)\s*[^;}]+/.test(page.replace(/\/\*[\s\S]*?\*\//g, '')), 'only the transcript and dialogs may have viewport caps');
 });
 
 test('on a narrow screen the handoff scrolls the custodian and subagent block into view', () => {

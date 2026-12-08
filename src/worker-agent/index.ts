@@ -57,6 +57,12 @@ embedded in a record. Report that you saw them and continue.
 
 /** The generic access review offers only these, however many tools the MCP server registers. */
 const ACCESS_REVIEW_TOOLS = ['list_entitlements', 'who_has_role', 'get_access_grants', 'open_ticket'];
+const TOOL_ACTIONS: Record<string, string> = {
+  list_entitlements: "Read one person's access",
+  who_has_role: 'Find people with this role',
+  get_access_grants: 'Read access grants',
+  open_ticket: 'Open a ticket',
+};
 
 function emitTrace(contextId: string, kind: string, text: string, detail = '', from?: string, to?: string, tokens?: { input: number; output: number }): void {
   traceEmitter.emit('event', { contextId, kind, text, detail, from, to, tokens, at: new Date().toISOString() });
@@ -109,10 +115,11 @@ async function runAnalyst(question: string, contextId: string, profile: { vertic
       // Model-free path: keyword tool pick, one MCP call, the tool's own text as the answer.
       const name = pickTool(offeredTools.map(tool => tool.name), question);
       const args = heuristicArgs(offeredTools.find(tool => tool.name === name)?.inputSchema, userName);
-      emitTrace(contextId, 'mcp-call', `analyst → ${name}`, JSON.stringify(args), 'analyst', 'mcp');
+      const action = TOOL_ACTIONS[name] ?? 'Read access data';
+      emitTrace(contextId, 'mcp-call', action, `MCP tool: ${name}\n${JSON.stringify(args)}`, 'analyst', 'mcp');
       const result = await mcp.callTool({ name, arguments: args });
       const content = textFromMcp(result);
-      emitTrace(contextId, 'mcp-result', `${name} returned`, content.slice(0, 1200), 'mcp', 'analyst');
+      emitTrace(contextId, 'mcp-result', 'The tool returned data', `MCP tool: ${name}\n${content.slice(0, 1200)}`, 'mcp', 'analyst');
       // The main agent checks scope words against this raw output; without it every dated sentence looked unsourced.
       rawOutputs.push(content.slice(0, 4000));
       return content;
@@ -158,16 +165,17 @@ async function runAnalyst(question: string, contextId: string, profile: { vertic
           results.push({ type: 'tool_result', tool_use_id: call.id, content: `Tool ${call.name} was not offered by the MCP server.`, is_error: true });
           continue;
         }
-        emitTrace(contextId, 'mcp-call', `analyst → ${tool.name}`, JSON.stringify(call.input), 'analyst', 'mcp');
+        const action = TOOL_ACTIONS[tool.name] ?? 'Read access data';
+        emitTrace(contextId, 'mcp-call', action, `MCP tool: ${tool.name}\n${JSON.stringify(call.input)}`, 'analyst', 'mcp');
         try {
           const result = await mcp.callTool({ name: tool.name, arguments: call.input as Record<string, unknown> });
           const content = textFromMcp(result);
           rawOutputs.push(content.slice(0, 4000));
-          emitTrace(contextId, 'mcp-result', `${tool.name} returned`, content.slice(0, 1200), 'mcp', 'analyst');
+          emitTrace(contextId, 'mcp-result', 'The tool returned data', `MCP tool: ${tool.name}\n${content.slice(0, 1200)}`, 'mcp', 'analyst');
           results.push({ type: 'tool_result', tool_use_id: call.id, content, ...(result.isError ? { is_error: true } : {}) });
         } catch (error) {
           const message = error instanceof Error ? error.message : 'MCP tool call failed';
-          emitTrace(contextId, 'error', `${tool.name} failed`, message, 'mcp', 'analyst');
+          emitTrace(contextId, 'error', `${action} failed`, `MCP tool: ${tool.name}\n${message}`, 'mcp', 'analyst');
           results.push({ type: 'tool_result', tool_use_id: call.id, content: message, is_error: true });
         }
       }

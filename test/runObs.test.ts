@@ -32,6 +32,19 @@ test('trace events become rows in the right layer, and only a real answer is all
   assert.deepEqual(notesFor({ kind: 'error', text: 'Worker trace unavailable' }, T0).map(n => n.outcome), ['info']); // never inferred as a refusal
 });
 
+test('plain-English worker traces retain the exact MCP method in observability', () => {
+  const call = { kind: 'mcp-call', text: "Read one person's access", detail: 'MCP tool: list_entitlements\n{"user":"Carol Nguyen"}', from: 'analyst', to: 'mcp' };
+  const result = { kind: 'mcp-result', text: 'The tool returned data', detail: 'MCP tool: list_entitlements\n{"records":[]}', from: 'mcp', to: 'analyst' };
+  assert.equal(notesFor(call, T0)[0]?.message, 'analyst called the tool list_entitlements on the MCP server');
+  assert.equal(notesFor(result, T0)[0]?.message, 'The MCP server returned the result of list_entitlements');
+  const profileCall = { ...call, text: 'Read access data', detail: 'MCP tool: airline_specialist\n{}' };
+  const profileResult = { ...result, detail: 'MCP tool: airline_specialist\n{}' };
+  assert.match(notesFor(profileCall, T0)[0]?.message ?? '', /airline_specialist/);
+  assert.match(notesFor(profileResult, T0)[0]?.message ?? '', /airline_specialist/);
+  const failure = { kind: 'error', text: 'Read access grants failed', detail: 'MCP tool: list_entitlements\nMCP connection closed', from: 'mcp', to: 'analyst' };
+  assert.equal(notesFor(failure, T0)[0]?.message, 'Read access grants failed; MCP tool: list_entitlements');
+});
+
 test('the decision line is read back by the lab matcher, and request text cannot fake one', () => {
   const run = '11111111-2222-4333-8444-555555555555';
   const line = decisionLine(run, { actor: 'main', target: 'aws-agent', result: 'stopped' }, new Date(T0));

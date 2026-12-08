@@ -77,7 +77,7 @@ export const AWS_HOW_HTML = `<details class="aws__how"><summary>How to read this
 </ul></details>`;
 
 export const AWS_TAB_CSS = `
-.aws{flex:1;min-height:0;overflow:auto;padding:1rem 1.25rem 1.5rem;background:var(--surface);color:var(--text-body)}
+.aws{flex:none;min-height:0;overflow:visible;padding:1rem 1.25rem 1.5rem;background:var(--surface);color:var(--text-body)}
 .aws__h{margin:0 0 .35rem;font-size:1rem;color:var(--text)}
 .aws__h3{margin:1.25rem 0 .5rem;font-size:max(13px,.85rem);color:var(--text)}
 .aws__lede{margin:0 0 .6rem;font-size:max(13px,.85rem);line-height:1.5;max-width:60rem}

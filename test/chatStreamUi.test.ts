@@ -27,6 +27,33 @@ async function loadChat(fetchImpl: (url: string, init?: RequestInit) => Promise<
 
 const wait = () => new Promise(resolve => setTimeout(resolve, 25));
 
+test('trace titles use plain English and retain the MCP method on a separate call line', async () => {
+  const dom = await loadChat(async () => new Response('event: trace\ndata: {"kind":"mcp-call","text":"analyst → get_access_grants","from":"analyst","to":"mcp"}\n\n'));
+  dom.window.traceLine({ kind: 'mcp-call', text: 'analyst → get_access_grants', from: 'analyst', to: 'mcp' });
+  const row = dom.window.document.querySelector('#trace .trace');
+  assert.ok(row);
+  assert.equal(row.firstChild.firstChild.textContent, 'Call the access-review tool');
+  assert.equal(row.querySelector('.trace-detail').textContent, 'MCP method: get_access_grants');
+  assert.equal(row.querySelector('.trace-at').textContent, '');
+  dom.window.traceLine({ kind: 'result', text: 'analyst_agent returned', from: 'analyst', to: 'main' });
+  assert.doesNotMatch(dom.window.document.querySelector('#trace')!.textContent, /MCP method: analyst_agent/, 'an A2A reply is not an MCP method');
+  dom.window.close();
+});
+
+test('plain-English worker call and result traces both retain their MCP method', async () => {
+  const dom = await loadChat(async () => new Response(''));
+  for (const [kind, from, to, text] of [
+    ['mcp-call', 'analyst', 'mcp', "Read one person's access"],
+    ['mcp-result', 'mcp', 'analyst', 'The tool returned data'],
+  ] as const) {
+    dom.window.traceLine({ kind, from, to, text, detail: 'MCP tool: list_entitlements\n{"records":[]}' });
+  }
+  const rows = [...dom.window.document.querySelectorAll('#trace .trace')];
+  assert.equal(rows.length, 2);
+  for (const row of rows) assert.equal(row.querySelector('.trace-detail')?.textContent, 'MCP method: list_entitlements');
+  dom.window.close();
+});
+
 test('an SSE error frame marks the response as failed and never says Run complete', async () => {
   const dom = await loadChat(async () => new Response('event: error\ndata: {"error":"stub stopped the run"}\n\n', { status: 200 }));
   (dom.window.document.querySelector('#input') as HTMLInputElement).value = 'ask';
@@ -39,8 +66,27 @@ test('an SSE error frame marks the response as failed and never says Run complet
   dom.window.close();
 });
 
-test('a provider refusal reported in its trace stays red but is a completed run for Story', async () => {
-  const trace = JSON.stringify({ kind: 'error', text: 'Agent request failed', detail: 'Anthropic request returned 403: This key is not allowed', at: '12:00:00', wire: { status: 403 } });
+test('a model 400 is a failed request, not a completed refusal; an A2A 400 is still refusal evidence', async () => {
+  for (const [text, from, to, stopped] of [
+    ['Agent request failed', 'main', 'main', true],
+    ['A2A delegation failed', 'main', 'analyst', false],
+  ] as const) {
+    const trace = JSON.stringify({ kind: 'error', text, detail: 'HTTP 400: invalid request', wire: { status: 400 }, from, to });
+    const body = `event: trace\ndata: ${trace}\n\nevent: error\ndata: {"error":"invalid request"}\n\n`;
+    const dom = await loadChat(async () => new Response(body, { status: 200 }));
+    let ended: boolean | undefined;
+    dom.window.addEventListener('paad:run-end', event => { ended = (event as CustomEvent<{ ok: boolean }>).detail.ok; });
+    (dom.window.document.querySelector('#input') as HTMLInputElement).value = 'ask';
+    dom.window.document.querySelector('#form')!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+    await wait();
+    assert.equal(ended, !stopped, text);
+    assert.equal(dom.window.document.querySelector('#run-verdict')!.textContent, stopped ? 'Run stopped. See the error above.' : 'Run complete. Read the refusal and its evidence.');
+    dom.window.close();
+  }
+});
+
+test('a structured provider refusal stays red but is a completed run for Story', async () => {
+  const trace = JSON.stringify({ kind: 'error', text: 'Agent request failed', detail: 'The gateway blocked the tool result.', at: '12:00:00', wire: { status: 403 }, obs: [{ layer: 'gateway', outcome: 'blocked' }] });
   const body = `event: trace\ndata: ${trace}\n\nevent: error\ndata: {"error":"The gateway blocked the tool result."}\n\n`;
   const dom = await loadChat(async () => new Response(body, { status: 200 }));
   const host = createHost({ win: dom.window, doc: dom.window.document, settleMs: 0 });

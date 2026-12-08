@@ -2,7 +2,8 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import Shell, { FONT_KEY, REAL_HINT, SETUP_URL, THEME_KEY } from "./Shell.jsx";
 import { JSDOM } from "jsdom";
@@ -101,16 +102,20 @@ describe("mode, mode modal and shared View controls", () => {
     await waitFor(() => expect(real.getAttribute("aria-disabled")).toBe("true"));
     expect(real.title).toBe(REAL_HINT);
     expect(real.querySelector("a")).toBeNull();
-    expect(screen.getByTestId("setup-link").getAttribute("href")).toBe(SETUP_URL);
+    const lockedHint = real.title;
+    expect(lockedHint).toContain("How to set up Real: /setup/");
+    expect(screen.queryByTestId("setup-link")).toBeNull();
+    expect(screen.queryByTestId("sheet-setup-link")).toBeNull();
     const dialog = await screen.findByTestId("mode-modal");
     expect(dialog.textContent).toContain("nothing leaves this machine");
-    expect(REAL_HINT).not.toContain("/setup/");
+    expect(lockedHint).toContain("/setup/");
     const setup = within(dialog).getByTestId("setup-guide-link");
     expect(setup.getAttribute("href")).toBe(SETUP_URL);
     expect(setup.textContent).toContain("How to set up Real");
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByTestId("mode-modal")).toBeNull();
-    expect(screen.getByTestId("setup-link").getAttribute("href")).toBe(SETUP_URL);
+    expect(screen.queryByTestId("setup-link")).toBeNull();
+    expect(screen.queryByTestId("sheet-setup-link")).toBeNull();
     expect(screen.queryByTestId("setup-guide-link")).toBeNull();
   });
 
@@ -134,8 +139,8 @@ describe("mode, mode modal and shared View controls", () => {
 
   it("keeps a return link announced before hydration, and renders no link without one", async () => {
     serve();
-    const source = readFileSync(resolve(process.cwd(), "../src/main-agent/ui.ts"), "utf8");
-    const target = readFileSync(resolve(process.cwd(), "../src/vendor/return-link/returnTargets.js"), "utf8").replace(/^export /gm, "");
+    const source = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../../src/main-agent/ui.ts"), "utf8");
+    const target = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../../src/vendor/return-link/returnTargets.js"), "utf8").replace(/^export /gm, "");
     const script = source.match(/const RETURN_LINK_SCRIPT = `([\s\S]*?)`;\n\nconst SHARED_UI_CSS/)?.[1]
       .replace("${RETURN_LINK_SOURCE}", target).replace("${RETURN_LINK_APP}", "privilege-a2a-anthropic-demo");
     expect(script).toBeTruthy();
