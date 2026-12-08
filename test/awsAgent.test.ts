@@ -48,6 +48,8 @@ test('asked to introduce itself, the stand-in says what it is and that it is sim
     assert.match(answer, /SIMULATED reply from the AWS agent/);
     assert.match(answer, /Cloud Access Agent/);
     assert.match(answer, /Amazon Bedrock AgentCore/);
+    assert.match(answer, /through your AI Gateway/);
+    assert.doesNotMatch(answer, /Privilege gateway|Agent Gateway|Procyon/);
     assert.ok(!/Cloud access review \(sample data\)/.test(answer), 'not the canned review');
   });
 });

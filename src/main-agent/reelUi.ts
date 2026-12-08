@@ -12,29 +12,29 @@ export const REEL_DATA_SCRIPT = `window.REEL_DATA=${JSON.stringify({
 // Colour is never the only signal: every frame also says its status in words and a shape. Sizes are generous because the reel
 // is meant to be read in a screen recording: frame text is 14px or more, the pop-out body 15px or more.
 export const REEL_CSS = `
-.reel__hint{margin:0 0 .4rem;font-size:.875rem;color:var(--text-body)}
+.reel__hint{margin:0 0 .4rem;font-size:max(13px,.875rem);color:var(--text-body)}
 .reel{display:flex;gap:.75rem;margin:0 0 1.25rem;padding:0 0 .6rem;list-style:none;overflow-x:auto;scrollbar-width:auto;scrollbar-color:var(--muted) var(--surface-2)}
 .reel::-webkit-scrollbar{height:12px}
 .reel::-webkit-scrollbar-track{background:var(--surface-2);border-radius:6px}
 .reel::-webkit-scrollbar-thumb{background:var(--muted);border-radius:6px}
 .reel__item{flex:0 0 auto;width:16.5rem;display:flex}
-.reel__frame{flex:1;display:flex;flex-direction:column;gap:.35rem;align-items:flex-start;text-align:left;padding:.7rem .8rem;border:1px solid var(--border);border-top:6px solid var(--muted);border-radius:8px;background:var(--surface-2);color:var(--text);font:inherit;font-size:.875rem;line-height:1.4;cursor:pointer}
+.reel__frame{flex:1;display:flex;flex-direction:column;gap:.35rem;align-items:flex-start;text-align:left;padding:.7rem .8rem;border:1px solid var(--border);border-top:6px solid var(--muted);border-radius:8px;background:var(--surface-2);color:var(--text);font:inherit;font-size:max(13px,.875rem);line-height:1.4;cursor:pointer}
 .reel__frame:hover{border-color:var(--text);filter:brightness(1.04)}
 .reel__frame:focus-visible,.reel-close:focus-visible,.reel-dialog:focus-visible,.reel-dialog__body:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .reel__frame[data-status=ok]{border-top-color:var(--status-ok)}
 .reel__frame[data-status=note]{border-top-color:var(--status-warn)}
 .reel__frame[data-status=refused],.reel__frame[data-status=error]{border-top-color:var(--danger-text)}
 .reel__top{display:flex;align-items:center;gap:.5rem;width:100%}
-.reel__num{display:inline-flex;align-items:center;justify-content:center;min-width:1.75rem;height:1.75rem;border-radius:999px;background:var(--text);color:var(--surface);font-weight:700;font-size:.875rem}
-.reel__status{margin-left:auto;padding:0 .5rem;border:1px solid currentColor;border-radius:999px;font-size:.875rem;font-weight:700;white-space:nowrap}
+.reel__num{display:inline-flex;align-items:center;justify-content:center;min-width:1.75rem;height:1.75rem;border-radius:999px;background:var(--text);color:var(--surface);font-weight:700;font-size:max(13px,.875rem)}
+.reel__status{margin-left:auto;padding:0 .5rem;border:1px solid currentColor;border-radius:999px;font-size:max(13px,.875rem);font-weight:700;white-space:nowrap}
 .reel__frame[data-status=ok] .reel__status{color:var(--status-ok)}
 .reel__frame[data-status=note] .reel__status{color:var(--status-warn)}
 .reel__frame[data-status=refused] .reel__status,.reel__frame[data-status=error] .reel__status{color:var(--danger-text)}
 .reel__title{font-size:1rem;font-weight:700;color:var(--text)}
-.reel__line{font-family:var(--font-mono);font-size:.875rem;color:var(--text-body);overflow-wrap:anywhere}
+.reel__line{font-family:var(--font-mono);font-size:max(13px,.875rem);color:var(--text-body);overflow-wrap:anywhere}
 .reel__fact{color:var(--text);overflow-wrap:anywhere}
 .reel__chips{display:flex;flex-wrap:wrap;gap:.3rem;margin-top:auto}
-.reel__chip{padding:0 .5rem;border:1px solid var(--border);border-radius:999px;font-size:.875rem;color:var(--text-body);background:var(--surface)}
+.reel__chip{padding:0 .5rem;border:1px solid var(--border);border-radius:999px;font-size:max(13px,.875rem);color:var(--text-body);background:var(--surface)}
 .reel-backdrop{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:1rem;background:rgba(0,0,0,.6)}
 .reel-dialog{display:flex;flex-direction:column;width:min(58rem,100%);max-height:calc(100vh - 2rem);border:2px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text-body);font-size:.9375rem;line-height:1.5}
 .reel-dialog__head{display:flex;align-items:center;gap:.75rem;padding:.8rem 1rem;border-bottom:1px solid var(--border)}
@@ -44,7 +44,7 @@ export const REEL_CSS = `
 .reel-sec{margin:0 0 1.1rem}
 .reel-sec__h{margin:0 0 .4rem;font-size:1rem;color:var(--text)}
 .reel__p{margin:0 0 .4rem;font-size:.9375rem}
-.reel__pre{margin:0;padding:.6rem .7rem;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-family:var(--font-mono);font-size:.9375rem;white-space:pre-wrap;overflow-wrap:anywhere;max-height:18rem;overflow:auto}
+.reel__pre{margin:0;padding:.6rem .7rem;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-family:var(--font-mono);font-size:.9375rem;white-space:pre-wrap;overflow-wrap:anywhere}
 .reel__table{width:100%;border-collapse:collapse;font-size:.9375rem}
 .reel__table th,.reel__table td{padding:.4rem .6rem;border:1px solid var(--border);text-align:left;vertical-align:top}
 .reel__table th{background:var(--surface-2);color:var(--text);font-weight:700}
@@ -52,7 +52,7 @@ export const REEL_CSS = `
 .reel__name{font-family:var(--font-mono);font-weight:700;color:var(--text)}
 .reel__says{display:block;font-size:.9375rem}
 .reel__val{display:block;font-family:var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
-.reel__tag{display:inline-block;margin-top:.2rem;padding:0 .5rem;border:1px solid var(--border);border-radius:999px;font-size:.875rem;color:var(--text-body);background:var(--surface-2)}
+.reel__tag{display:inline-block;margin-top:.2rem;padding:0 .5rem;border:1px solid var(--border);border-radius:999px;font-size:max(13px,.875rem);color:var(--text-body);background:var(--surface-2)}
 .reel__specs{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:.5rem}
 .reel__specs b{color:var(--text)}
 @media(max-width:600px){.reel__item{width:14.5rem}.reel-backdrop{padding:.5rem}.reel-dialog{max-height:calc(100vh - 1rem)}.reel__table td:first-child{width:auto}}

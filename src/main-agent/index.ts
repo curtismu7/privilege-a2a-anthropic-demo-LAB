@@ -16,6 +16,7 @@ import { MOCK_STAND_IN_CREDENTIAL, REFUSAL_DEMO_CREDENTIAL } from '../aws-refusa
 import { createPfTokenProvider } from './pfToken.js';
 import { KIND_REFS, TOKEN_REFS } from './reelRefs.js';
 import { describeToken } from './tokenView.js';
+import { clearConversation } from './conversations.js';
 import { renderPage } from './ui.js';
 import { shelfInfo } from '../shelfLink.js';
 import { labAllowedHosts, sameOriginGuard } from '../originGuard.js';
@@ -26,6 +27,7 @@ import { caseFor, chatPath, isMock } from '../mockChat.js';
 import { parseBedrockBody, simulateBedrock } from '../bedrockSim.js';
 import { buildInjectionClients, GUARDS, INJECTION_MODEL, injectionSettings, parseGuard, pickClient, runInjectionScenario, type Guard } from '../injection.js';
 import { allowListError, createInjectionToggle, mockBackend, realBackend, rearmOnShutdown, TOGGLE_FIELD, toggleSettings, type InjectionToggle } from '../injectionToggle.js';
+import { httpStatusOf } from './httpStatus.js';
 
 /** The token counts a model call reported, for the trace. Absent when the provider sent none. */
 function tokenCounts(message: Anthropic.Message): { input: number; output: number } | undefined {
@@ -75,6 +77,7 @@ app.get('/', (_req: Request, res: Response) => res.type('html').send(renderPage(
 // The shell bar's React island (web/, built by `npm run build` to dist/web: one script and one stylesheet under /web/assets/).
 // The same relative path works from src/main-agent (tsx) and dist/main-agent (compiled). A missing build is a 404, never a crash.
 app.use('/web', express.static(fileURLToPath(new URL('../../dist/web/', import.meta.url)), { index: false, setHeaders: res => { res.set('Cache-Control', 'no-cache'); } }));
+app.use('/branding', express.static(fileURLToPath(new URL('../../web/public/branding/', import.meta.url)), { index: false, setHeaders: res => { res.set('Cache-Control', 'no-cache'); } }));
 // The Privilege setup guide as a page (docs/setup-guide, built from docs/PRIVILEGE-SETUP.md by `npm run build:guide`). GET only; static files
 // under that one folder (express.static refuses dotfiles and path traversal); a folder missing from the image is a 404, never a crash.
 // Express matches '/setup' for '/setup/' too, so the redirect fires only on the bare path (else /setup/ would redirect to itself).
@@ -150,6 +153,16 @@ app.post('/api/mode', (req: Request, res: Response) => {
 
 interface ChatRequestBody { message?: unknown; sessionId?: unknown; vertical?: unknown; agentName?: unknown; specialistName?: unknown; tools?: unknown; subtaskHint?: unknown; mode?: unknown; guard?: unknown }
 const conversations = new Map<string, Anthropic.MessageParam[]>();
+app.post('/chat/reset', (req: Request, res: Response) => {
+  if (!bffAuthorized(req, res)) return;
+  const body = (req.body ?? {}) as { sessionId?: unknown };
+  const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
+  if (!sessionId || sessionId.length > 128) {
+    res.status(400).json({ error: 'sessionId is required (1 to 128 characters)' });
+    return;
+  }
+  res.json({ ok: true, deleted: clearConversation(conversations, sessionId) });
+});
 
 // Rule 27: the run each response belongs to; every trace event sent to the page is also noted for the run-observability record.
 const recorders = new WeakMap<Response, RunRecorder>();
@@ -374,7 +387,7 @@ app.post('/bedrock', async (req: Request, res: Response) => {
     sendSse(res, 'token', { text: run.answer });
     sendSse(res, 'done', {});
   } else {
-    sendSse(res, 'error', { error: run.error, ...(run.outcome === 'blocked' ? { blocked: true } : {}) });
+    sendSse(res, 'error', { error: run.error, outcome: run.outcome, ...(run.outcome === 'blocked' ? { blocked: true } : {}) });
   }
   if (!res.writableEnded) res.end();
 });
@@ -433,7 +446,11 @@ app.post('/chat', async (req: Request, res: Response) => {
     startRun(res, 'chat', 'mock');
     let closed = false;
     res.on('close', () => { closed = true; });
-    await playSimulated(simulatedRunFor(read.case, message), sessionId, (event, payload) => sendSse(res, event, payload), () => closed || res.destroyed);
+    await playSimulated(simulatedRunFor(read.case, message), sessionId, (event, payload) => {
+      sendSse(res, event, payload);
+    }, () => closed || res.destroyed);
+    // A simulated answer is not an earlier model turn. Never put it in the
+    // history sent to a later Real provider using the same browser session.
     if (!res.writableEnded) res.end();
     return;
   }
@@ -552,7 +569,7 @@ app.post('/chat', async (req: Request, res: Response) => {
           rawSourceTexts.push(...toolOutputs);
         } catch (error) {
           const detail = messageError(error);
-          sendSse(res, 'trace', { ...withLabels({ from: MAIN, to: 'analyst' }, profile), kind: 'error', text: 'A2A delegation failed', detail, at: at() });
+          sendSse(res, 'trace', { ...withLabels({ from: MAIN, to: 'analyst' }, profile), kind: 'error', text: 'A2A delegation failed', detail, ...(httpStatusOf(error) !== undefined ? { wire: { status: httpStatusOf(error) } } : {}), at: at() });
           results.push({ type: 'tool_result', tool_use_id: call.id, content: detail, is_error: true });
         }
       }
@@ -592,7 +609,7 @@ app.post('/chat', async (req: Request, res: Response) => {
   } catch (error) {
     if (!abort.signal.aborted) {
       const detail = messageError(error);
-      sendSse(res, 'trace', { kind: 'error', text: 'Agent request failed', detail, at: at() });
+      sendSse(res, 'trace', { kind: 'error', text: 'Agent request failed', detail, ...(httpStatusOf(error) !== undefined ? { wire: { status: httpStatusOf(error) } } : {}), at: at() });
       sendSse(res, 'error', { error: detail });
     }
   } finally {

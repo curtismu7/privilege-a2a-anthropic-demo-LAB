@@ -1,6 +1,6 @@
 # Setting up PingOne Privilege for this lab
 
-This is for someone who has the lab and has never used PingOne Privilege. Mock mode and the Demo | Story walk-through need **none of this**. You only need it to run the lab in **Real** mode, where model calls, agent-to-agent hops and tool calls go through a Privilege gateway you control.
+This is for someone who has the lab and has never used PingOne Privilege. Mock mode and the Demo | Story walk-through need **none of this**. You only need it to run the lab in **Real** mode, where model calls, agent-to-agent hops and tool calls go through an AI Gateway you control.
 
 What is verified and what is not: the steps below are the order that worked end to end on one Privilege tenant. The console menus and field names change between releases, so where this guide names a screen, treat it as a pointer, not a promise. Anything marked **UNVERIFIED** is something we have not exercised ourselves.
 
@@ -18,7 +18,7 @@ If you are unsure, start with Path A. You can add Path B later; the keys you mad
 ## 1. What you are building
 
 ```text
-browser ──▶ main agent ──A2A──▶ Privilege gateway ──▶ worker agent ──MCP──▶ Privilege gateway ──▶ MCP tool server
+browser ──▶ main agent ──A2A──▶ AI Gateway ──▶ worker agent ──MCP──▶ AI Gateway ──▶ MCP tool server
                 │                                         │
                 └─ model call ─▶ gateway ─▶ provider       └─ model call ─▶ gateway ─▶ provider
 ```

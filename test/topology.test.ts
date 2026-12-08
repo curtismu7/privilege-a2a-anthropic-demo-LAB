@@ -325,7 +325,13 @@ test('main delegates through authenticated A2A, worker calls authenticated MCP, 
       assert.equal(typeof result?.elapsedMs, 'number', `${person} result should carry elapsedMs`);
       assert.match(String(result?.response), /^HTTP 200/, `${person} result should carry the A2A response`);
       const mcpCall = traces.find(data => data.kind === 'mcp-call');
-      if (mcpCall) assert.deepEqual([mcpCall.from, mcpCall.to], ['analyst', 'mcp']);
+      assert.ok(mcpCall, 'the worker emits its MCP tool call');
+      assert.deepEqual([mcpCall.from, mcpCall.to], ['analyst', 'mcp']);
+      assert.equal(mcpCall.text, "Read one person's access", 'the title is plain English');
+      assert.match(String(mcpCall.detail), /^MCP tool: list_entitlements\n/, 'the call line retains the method and arguments');
+      const mcpResult = traces.find(data => data.kind === 'mcp-result');
+      assert.equal(mcpResult?.text, 'The tool returned data');
+      assert.match(String(mcpResult?.detail), /^MCP tool: list_entitlements\n/, 'the result line retains the method before its output');
     }
 
     const carolTrace = carolEvents.filter(event => event.event === 'trace').map(event => JSON.stringify(event.data)).join('\n');

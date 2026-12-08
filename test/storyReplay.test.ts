@@ -19,6 +19,13 @@ const tsxCli = join(root, 'node_modules/tsx/dist/cli.mjs');
 const BOB = 'What can Bob Reyes reach?';
 const BLOCKED = 'Review access on passenger-records-db';
 
+test('Mock evidence names the AI Gateway rather than the retired product label', () => {
+  const run = simulatedRunFor('bob', BOB);
+  const request = run.steps.find(step => step.event === 'trace' && step.payload.kind === 'delegate')?.payload.request;
+  assert.match(String(request), /through your AI Gateway/);
+  assert.doesNotMatch(String(request), /Privilege gateway|Agent Gateway|Procyon/);
+});
+
 // 2026-12-05 (docs/specs/2026-12-05-mock-model-free.md): the two scripted questions are two of Mock's cases (src/mockChat.ts reads them), so the run for a
 // question is the case's run; which other texts run or ask is tested in test/mockChat.test.ts.
 function simulatedRun(q: string): SimulatedRun {

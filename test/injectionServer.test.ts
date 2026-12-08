@@ -179,6 +179,15 @@ test('Real toggle: off and on read back from the admin API; other keys and field
   assert.equal(hits.filter(h => h.method === 'PUT').length, writes, 'a refused request writes nothing');
 });
 
+test('/chat/reset requires the BFF secret and rejects an invalid or oversized session id', async () => {
+  for (const [headers, status] of [
+    [{ 'content-type': 'application/json' }, 401],
+    [{ 'content-type': 'application/json', 'X-A2A-BFF-Secret': 'wrong' }, 401],
+  ] as const) assert.equal((await post(full, '/chat/reset', { sessionId: 'unknown-session' }, headers)).status, status);
+  assert.equal((await post(full, '/chat/reset', { sessionId: 'x'.repeat(129) })).status, 400);
+  assert.equal((await post(full, '/chat/reset', { sessionId: 'unknown-session' })).status, 200);
+});
+
 test('missing env: Real scenario, guarded chat and Real toggle answer "needs <var>", and nothing is called', async () => {
   const before = hits.length;
   const scenario = await post(bare, '/injection', { mode: 'real' });

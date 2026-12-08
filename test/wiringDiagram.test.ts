@@ -5,11 +5,12 @@ import { WIRING_HTML } from '../src/main-agent/wiringDiagram.js';
 
 const page = renderPage();
 
-test('the page carries the wiring diagram between the header and the main area, collapsed', () => {
-  const at = page.indexOf('data-testid="wiring-diagram"');
-  assert.ok(at > page.indexOf('</header>'), 'diagram comes after the header');
-  assert.ok(at < page.indexOf('<main '), 'diagram comes before main');
-  assert.ok(!/<details class="wire"[^>]*\bopen\b/.test(page), 'collapsed by default so the chat keeps its room');
+test('About carries the wiring diagram, collapsed, off the default demo view', () => {
+  const about = page.slice(page.indexOf('id="panel-about"'));
+  const at = about.indexOf('data-testid="wiring-diagram"');
+  assert.ok(at >= 0, 'diagram moved with its teaching text');
+  assert.ok(!/<details class="wire"[^>]*open/.test(about), 'collapsed by default');
+  assert.ok(!page.slice(page.indexOf('<main id="panel-review"'), page.indexOf('<section id="panel-aws"')).includes('data-testid="wiring-diagram"'));
 });
 
 test('all four hops go through a numbered gateway box, with the routes on them', () => {
@@ -32,9 +33,12 @@ test('arrows are hidden from assistive tech and the markup has no inline style',
   assert.ok(!/style=/.test(WIRING_HTML));
 });
 
-test('the diagram text stays at 12px or more, but for the 10px arrow tags', () => {
-  const css = page.slice(page.indexOf('.wire{'), page.indexOf('</style>'));
-  const sizes = [...css.matchAll(/font-size:([\d.]+)(rem|px)/g)].map((m) => (m[2] === 'rem' ? Number(m[1]) * 16 : Number(m[1])));
-  assert.ok(sizes.length > 0);
-  assert.ok(Math.min(...sizes) >= 10, 'nothing below the 10px floor');
+test('every diagram label and arrow tag stays at 13px or more at every supported root size', () => {
+  const css = page.slice(page.indexOf('.wire{'), page.indexOf('<style id="jsonpane-css">'));
+  for (const root of [14, 16, 18]) {
+    const clamped = css.replace(/font-size:max\(13px,([\d.]+)rem\)/g, (_, rem) => `font-size:${Math.max(13, Number(rem) * root)}px`);
+    const sizes = [...clamped.matchAll(/font-size:([\d.]+)(rem|px)/g)].map((m) => (m[2] === 'rem' ? Number(m[1]) * root : Number(m[1])));
+    assert.ok(sizes.length > 0);
+    assert.ok(Math.min(...sizes) >= 13, `smallest is ${Math.min(...sizes)}px at the ${root}px root`);
+  }
 });

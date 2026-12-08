@@ -1,7 +1,7 @@
 // The Gateway to Bedrock (IAM) tab in a real DOM: the three-tab bar, and the tab's own script driven by the same SSE stream POST /bedrock sends
 // (the server's simulator, serialised here as the route does). The page's markup and scripts are imported as they are served.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { AWS_TABS_HTML, TABS_SCRIPT } from "../../src/main-agent/awsTab.ts";
+import { TABS_SCRIPT } from "../../src/main-agent/awsTab.ts";
 import { BEDROCK_DATA_SCRIPT, BEDROCK_PANEL_HTML, BEDROCK_TAB_SCRIPT } from "../../src/main-agent/bedrockTab.ts";
 import { REEL_DATA_SCRIPT, REEL_SCRIPT } from "../../src/main-agent/reelUi.ts";
 import { parseBedrockBody, simulateBedrock } from "../../src/bedrockSim.ts";
@@ -21,7 +21,7 @@ function sseFetch({ hold = false } = {}) {
     if (!parsed.ok) return { ok: false, status: 400, body: null, json: async () => ({ error: parsed.error }) };
     const r = simulateBedrock(parsed.input);
     const frames = r.events.map((e, i) => `event: trace\ndata: ${JSON.stringify({ ...e, at: `${i}.0s` })}\n\n`);
-    frames.push(r.answer !== undefined ? `event: token\ndata: ${JSON.stringify({ text: r.answer })}\n\nevent: done\ndata: {}\n\n` : `event: error\ndata: ${JSON.stringify({ error: r.error, ...(r.outcome === "blocked" ? { blocked: true } : {}) })}\n\n`);
+    frames.push(r.answer !== undefined ? `event: token\ndata: ${JSON.stringify({ text: r.answer })}\n\nevent: done\ndata: {}\n\n` : `event: error\ndata: ${JSON.stringify({ error: r.error, outcome: r.outcome, ...(r.outcome === "blocked" ? { blocked: true } : {}) })}\n\n`);
     const enc = new TextEncoder();
     let i = 0;
     return {
@@ -41,7 +41,9 @@ async function settle() { for (let k = 0; k < 20; k += 1) await flush(); }
 beforeEach(() => {
   events.length = 0;
   window.history.replaceState(null, "", "/");
-  document.body.innerHTML = `${AWS_TABS_HTML}<main id="panel-review" role="tabpanel"><p id="review-trace"></p></main><section id="panel-aws" role="tabpanel" hidden></section>${BEDROCK_PANEL_HTML}`;
+  document.body.innerHTML = `<nav>${["review", "aws", "bedrock", "about"].map((id) => `<a data-testid="nav-${id}" href="#${id}">${id}</a>`).join("")}</nav><p id="run-verdict"></p><main id="panel-review" role="tabpanel"><p id="review-trace"></p></main><section id="panel-aws" role="tabpanel" hidden></section>${BEDROCK_PANEL_HTML}<section id="panel-about" hidden></section>`;
+  document.querySelectorAll("[data-testid^=nav-]").forEach((el) => el.addEventListener("click", (event) => { event.preventDefault(); window.dispatchEvent(new CustomEvent("paad:navigate", { detail: { tab: el.dataset.testid.slice(4) } })); }));
+  window.addEventListener("paad:tab", (event) => document.querySelectorAll("[data-testid^=nav-]").forEach((el) => { if (el.dataset.testid === `nav-${event.detail.tab}`) el.setAttribute("aria-current", "page"); else el.removeAttribute("aria-current"); }));
   for (const t of ["paad:run-start", "paad:run-end", "paad:run-done"]) window.addEventListener(t, record);
 });
 afterEach(() => {
@@ -49,61 +51,35 @@ afterEach(() => {
   vi.unstubAllGlobals(); delete window.Reel; delete window.REEL_DATA; delete window.BEDROCK_SCENARIOS;
 });
 
-describe("the tab bar, over three tabs", () => {
-  const selected = () => ["review", "aws", "bedrock"].filter((k) => $(`tab-${k}`).getAttribute("aria-selected") === "true");
-  const visible = () => ["review", "aws", "bedrock"].filter((k) => !$(`panel-${k}`).hidden);
-  const key = (k, which) => $(`tab-${k}`).dispatchEvent(new KeyboardEvent("keydown", { key: which, bubbles: true }));
-
-  test("a click selects the Bedrock tab, shows only its panel, moves the tab stop and sets #bedrock", () => {
+describe("ShellBar-owned navigation over four panels", () => {
+  const selected = () => ["review", "aws", "bedrock", "about"].filter((k) => $(`panel-${k}`).hidden === false);
+  const nav = (k) => document.querySelector(`[data-testid=nav-${k}]`);
+  test("paad:navigate selects one panel and announces paad:tab; hashes address aws, bedrock and about", () => {
     run(TABS_SCRIPT);
-    $("tab-bedrock").click();
-    expect(selected()).toEqual(["bedrock"]); expect(visible()).toEqual(["bedrock"]);
-    expect($("tab-bedrock").tabIndex).toBe(0); expect($("tab-review").tabIndex).toBe(-1);
+    window.dispatchEvent(new CustomEvent("paad:navigate", { detail: { tab: "bedrock" } }));
+    expect(selected()).toEqual(["bedrock"]); expect(nav("bedrock").getAttribute("aria-current")).toBe("page");
     expect(window.location.hash).toBe("#bedrock");
-    $("tab-review").click();
-    expect(window.location.hash).toBe(""); expect(visible()).toEqual(["review"]);
+    nav("review").click(); expect(selected()).toEqual(["review"]); expect(window.location.hash).toBe("");
+    nav("about").click(); expect(selected()).toEqual(["about"]); expect(window.location.hash).toBe("#about");
   });
 
-  test("the arrows move one tab and wrap both ways; Home and End go to the ends; focus follows", () => {
-    run(TABS_SCRIPT);
-    key("review", "ArrowRight"); expect(selected()).toEqual(["aws"]); expect(document.activeElement).toBe($("tab-aws"));
-    key("aws", "ArrowRight"); expect(selected()).toEqual(["bedrock"]);
-    key("bedrock", "ArrowRight"); expect(selected()).toEqual(["review"]);
-    key("review", "ArrowLeft"); expect(selected()).toEqual(["bedrock"]); expect(document.activeElement).toBe($("tab-bedrock"));
-    key("bedrock", "ArrowLeft"); expect(selected()).toEqual(["aws"]);
-    key("aws", "Home"); expect(selected()).toEqual(["review"]);
-    key("review", "End"); expect(selected()).toEqual(["bedrock"]); expect(window.location.hash).toBe("#bedrock");
-  });
-
-  test("the tab keys are the tab bar's own: Arrow, Home and End are prevented from scrolling the page; other keys are not (review, PR #64)", () => {
-    run(TABS_SCRIPT);
-    for (const k of ["ArrowRight", "ArrowLeft", "Home", "End"]) {
-      const e = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true });
-      $("tab-review").dispatchEvent(e); expect(e.defaultPrevented, k).toBe(true);
-    }
-    const other = new KeyboardEvent("keydown", { key: "a", bubbles: true, cancelable: true });
-    $("tab-review").dispatchEvent(other); expect(other.defaultPrevented).toBe(false);
-  });
-
-  test("the selected tab is scrolled into view, so a page opened at #bedrock on a phone shows its tab (review, PR #64)", () => {
-    const spy = vi.fn(); const had = Element.prototype.scrollIntoView; Element.prototype.scrollIntoView = spy;
-    try {
-      window.history.replaceState(null, "", "/#bedrock"); run(TABS_SCRIPT);
-      expect(spy).toHaveBeenCalledWith({ inline: "nearest", block: "nearest" });
-      expect(spy.mock.contexts.at(-1)).toBe($("tab-bedrock"));
-    } finally { Element.prototype.scrollIntoView = had; }
-  });
-
-  test("a page opened at #bedrock or #aws starts on that tab; any other hash stays on the first", () => {
+  test("a deep link starts on its panel; any other hash stays on the first", () => {
     window.history.replaceState(null, "", "/#bedrock"); run(TABS_SCRIPT); expect(selected()).toEqual(["bedrock"]);
-    document.body.innerHTML = document.body.innerHTML.replace(/aria-selected="true"/g, 'aria-selected="false"');
+    document.querySelectorAll("[id^=panel-]").forEach((el, i) => { el.hidden = i !== 0; });
     window.history.replaceState(null, "", "/#aws"); run(TABS_SCRIPT); expect(selected()).toEqual(["aws"]);
-    window.history.replaceState(null, "", "/#nope"); run(TABS_SCRIPT); expect(visible()).toContain("aws");
+    window.history.replaceState(null, "", "/#nope"); run(TABS_SCRIPT); expect(selected()).toEqual(["aws"]);
+  });
+
+  test("navigation no longer owns keyboard tab semantics: ShellBar supplies links and its own focus handling", () => {
+    run(TABS_SCRIPT);
+    const other = new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true });
+    nav("review").dispatchEvent(other); expect(other.defaultPrevented).toBe(false);
+    expect(document.querySelector("[role=tablist]")).toBeNull();
   });
 });
 
 describe("the Bedrock tab's script", () => {
-  const start = (fetchStub) => { vi.stubGlobal("fetch", fetchStub); run(REEL_DATA_SCRIPT); run(REEL_SCRIPT); run(BEDROCK_DATA_SCRIPT); run(BEDROCK_TAB_SCRIPT); };
+  const start = (fetchStub) => { vi.stubGlobal("fetch", fetchStub); vi.stubGlobal("verdict", (text, tone) => { $("run-verdict").textContent = text; $("run-verdict").dataset.tone = tone; }); run(REEL_DATA_SCRIPT); run(REEL_SCRIPT); run(BEDROCK_DATA_SCRIPT); run(BEDROCK_TAB_SCRIPT); };
   const node = (id) => [$(`bedrock-n-${id}`).dataset.state, $(`bedrock-s-${id}`).textContent];
   const frames = () => [...document.querySelectorAll("#bedrock-reel .reel__title")].map((e) => e.textContent);
 
@@ -119,6 +95,8 @@ describe("the Bedrock tab's script", () => {
     expect($("bedrock-answer").textContent).toMatch(/^HTTP 502 · \{"error":"upstream_unreachable"\}/);
     expect(events.map((e) => e[0])).toEqual(["paad:run-start", "paad:run-end", "paad:run-done"]);
     expect(events[1][1]).toEqual({ ok: true });
+    expect($("run-verdict").textContent).toBe("Run complete. Read the refusal and its evidence.");
+    expect($("run-verdict").dataset.tone).toBe("deny");
   });
 
   test("blocked runs carry is-blocked; the guardrail node says why; an answered run is plain", async () => {
@@ -172,7 +150,7 @@ describe("the Bedrock tab's script", () => {
     $("bedrock-sc-own").click(); $("bedrock-sc-own").click(); $("bedrock-sc-cross").click(); await settle();
     expect(fn).toHaveBeenCalledTimes(1);
     expect($("bedrock-send").disabled).toBe(true); expect([...document.querySelectorAll("[data-scenario]")].every((b) => b.disabled)).toBe(true);
-    $("tab-review").click();   // the viewer leaves mid-run
+    document.querySelector("[data-testid=nav-review]").click();   // the viewer leaves mid-run
     release(); await settle();
     expect($("bedrock-send").disabled).toBe(false); expect(node("model")).toEqual(["ok", "answered"]);
     expect($("review-trace").textContent).toBe(""); expect($("bedrock-trace").querySelectorAll("li.aws__step").length).toBe(3);

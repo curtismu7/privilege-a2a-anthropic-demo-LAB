@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { renderPage } from '../src/main-agent/ui.js';
@@ -7,20 +8,25 @@ import { BEDROCK_DATA_SCRIPT, BEDROCK_PANEL_HTML, BEDROCK_SCENARIOS, BEDROCK_TAB
 
 const page = renderPage();
 
-test('the page has three tabs in order, the Bedrock panel hidden after the AWS one', () => {
-  const tabs = [...page.matchAll(/role="tab" id="tab-([a-z]+)" aria-selected="(true|false)"/g)].map((m) => [m[1], m[2]]);
-  assert.deepEqual(tabs, [['review', 'true'], ['aws', 'false'], ['bedrock', 'false']]);
-  assert.match(page, /id="tab-bedrock"[^>]*aria-controls="panel-bedrock" tabindex="-1"[^>]*>Gateway to Bedrock \(IAM\)<\/button>/);
-  assert.match(page, /<section id="panel-bedrock" class="aws bedrock" role="tabpanel" aria-labelledby="tab-bedrock" hidden/);
+test('ShellBar navigation owns the three panels, with Bedrock hidden after AWS', () => {
+  const shell = readFileSync(new URL('../web/src/Shell.jsx', import.meta.url), 'utf8');
+  assert.ok(shell.indexOf('id: "review"') < shell.indexOf('id: "aws"') && shell.indexOf('id: "aws"') < shell.indexOf('id: "bedrock"'));
+  assert.match(shell, /nav=\{\{ items: NAV, current: currentTab, onSelect: selectTab \}\}/);
+  assert.match(page, /<main id="panel-review"[^>]*aria-label="A2A with remote agents"/);
+  assert.match(page, /<section id="panel-aws"[^>]*aria-label="Custodian to AWS agent"[^>]*hidden/);
+  assert.match(page, /<section id="panel-bedrock" class="aws bedrock" role="tabpanel" aria-label="Gateway to Bedrock \(IAM\)" hidden/);
   assert.ok(page.indexOf('id="panel-aws"') < page.indexOf('id="panel-bedrock"'), 'after the AWS panel, so the video\'s first-match selectors still find the AWS tab');
   assert.ok(page.indexOf(TABS_SCRIPT) > 0 && page.indexOf(TABS_SCRIPT) < page.indexOf(BEDROCK_TAB_SCRIPT));
 });
 
-test('the tab bar handles three tabs: arrows wrap both ways, Home and End, and the #aws and #bedrock hashes', () => {
-  assert.ok(TABS_SCRIPT.includes("var order=['review','aws','bedrock']"));
-  assert.ok(TABS_SCRIPT.includes("order[(i+1)%n]") && TABS_SCRIPT.includes("order[(i+n-1)%n]") && TABS_SCRIPT.includes('e.preventDefault()'));
-  assert.ok(TABS_SCRIPT.includes("location.hash==='#aws'||location.hash==='#bedrock'"));
-  // (behaviour in a real DOM: web/src/bedrockTab.test.js)
+test('panel navigation handles ShellBar selections, brand, and the review, AWS, Bedrock and About hashes', () => {
+  assert.ok(TABS_SCRIPT.includes("var order=['review','aws','bedrock','about']"));
+  assert.ok(TABS_SCRIPT.includes("window.addEventListener('paad:navigate'"));
+  assert.ok(TABS_SCRIPT.includes("panels[k].hidden=k!==which"));
+  assert.ok(TABS_SCRIPT.includes("location.hash==='#review'"));
+  assert.ok(TABS_SCRIPT.includes("location.hash==='#aws'||location.hash==='#bedrock'||location.hash==='#about'"));
+  assert.ok(TABS_SCRIPT.includes('paad:tab'));
+  // (real DOM behavior and the shared anchor's built-in keyboard behavior: web/src/Shell.test.jsx and web/src/bedrockTab.test.js)
 });
 
 test('the Bedrock tab: the simulated banner, the five flow nodes in order, and the answer, reel and trace', () => {
@@ -116,9 +122,12 @@ test('CallWithBearerToken is qualified by the IAM setting, and the IAM-off case 
   assert.ok(BEDROCK_TAB_SCRIPT.includes("#bedrock-iam li[data-for]") && BEDROCK_TAB_SCRIPT.includes("(f==='noiam'&&!iam)"));
 });
 
-test('the Bedrock tab text stays at 12px or more, and the markup has no inline style', () => {
-  const sizes = [...BEDROCK_TAB_CSS.matchAll(/font-size:([\d.]+)rem/g)].map((m) => Number(m[1]) * 16);
-  assert.ok(sizes.length > 0 && Math.min(...sizes) >= 12, `smallest is ${Math.min(...sizes)}px`);
+test('the Bedrock tab text stays at 13px or more at every supported root size, and the markup has no inline style', () => {
+  assert.doesNotMatch(BEDROCK_TAB_CSS, /font-size\s*:\s*(?:12px|0\.75rem)\b/, 'a 12px rule must fail this guard');
+  for (const root of [14, 16, 18]) {
+    const sizes = [...BEDROCK_TAB_CSS.matchAll(/font-size:max\(13px,([\d.]+)rem\)/g)].map((m) => Math.max(13, Number(m[1]) * root));
+    assert.ok(sizes.length > 0 && Math.min(...sizes) >= 13, `smallest is ${Math.min(...sizes)}px at the ${root}px root`);
+  }
   assert.ok(!/style=/.test(BEDROCK_PANEL_HTML));
 });
 

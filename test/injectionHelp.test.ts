@@ -24,7 +24,10 @@ test('the help text names the real switches and the real cause', () => {
   for (const source of [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1] ?? '')) assert.doesNotThrow(() => new Function(source));
 });
 
-test('the first card says a refusal is expected and points at the how-to card', () => {
-  assert.ok(promptsBlock.includes('Expect a refusal on the data call here'));
-  assert.ok(promptsBlock.includes('the last card says how to change that'));
+test('the refusal explanation remains intact in About while the working card stays concise', () => {
+  const about = page.slice(page.indexOf('<section id="panel-about"'));
+  assert.ok(about.includes('Expect a refusal on the data call here'));
+  assert.ok(about.includes(INJECTION_HELP_TEXT.replaceAll('\n', ' ')) || about.includes('Shows why the first prompt is refused and the two switches for it.'));
+  assert.ok(promptsBlock.includes('Let the blocked data through'));
+  assert.ok(!promptsBlock.includes('Proves:'));
 });

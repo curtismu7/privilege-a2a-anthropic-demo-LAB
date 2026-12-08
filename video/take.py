@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The two-part A2A take: opens its own visible 'Google Chrome for Testing' window on the lab, screen-records only that window's page area.
 Part 1 runs two questions on the A2A with remote agents tab (our two agents over A2A, with MCP behind them); part 2 runs two questions and a refusal on
-the Custodian to AWS agent tab (agent -> Privilege gateway -> AWS agent), with numbered captions and the API call reel opened at the key frames. No sign-in is involved:
+the Custodian to AWS agent tab (agent -> AI Gateway -> AWS agent), with numbered captions and the API call reel opened at the key frames. No sign-in is involved:
 the lab calls with its own key. Adapted from the CIMD take (privilege-cimd-test/video).
 
 Usage: python3 take.py <work_dir>
@@ -56,6 +56,17 @@ HEADLESS = REHEARSE or SAMPLE or HEADLESS_REAL
 WAIT_GO = os.environ.get("WAIT_GO") == "1"     # wait for go.flag before recording (default: start after the calibration, no sign-in is needed here)
 THEME = os.environ.get("THEME", "light")         # "dark" or "light": the page theme shown throughout the take (standard, 2026-11-21: light by default)
 APP = os.environ.get("APP_URL", "http://localhost:6881")   # the standalone lab main agent
+
+def prepare_page(page):
+    # Dismiss the per-session mode explanation before filming; the guided wording is the opening slide instead.
+    page.add_init_script("sessionStorage.setItem('a2a-anthropic-mode-seen-mock', '1'); sessionStorage.setItem('a2a-anthropic-mode-seen-real', '1')")
+
+def set_view(page, theme, font):
+    page.click("[data-testid=view-menu]")
+    page.click("[data-testid=view-theme-" + theme + "]")
+    page.click("[data-testid=view-font-" + font + "]")
+    page.click("[data-testid=view-menu]")
+
 def log(*a):
     WORK.mkdir(parents=True, exist_ok=True)
     with (WORK / "take.log").open("a") as f:
@@ -167,14 +178,18 @@ def main():
         log("cannot read the wording:", e); raise SystemExit(f"take.py: {e}")
     # A live take is published: real hosts, the client id and the runtime id are masked on screen, from the lab's own .env (never written here). No masks, no live take.
     global MASK_SCRIPT, PUBLIC_IMAGES
+    # Offline rehearsals use Mock's own responses. Name a synthetic mask file explicitly;
+    # never fall back to the owner's .env or replay the private captures kept only for old recordings.
+    if (REHEARSE or SAMPLE) and not os.environ.get("MASK_ENV"):
+        raise SystemExit("take.py: set MASK_ENV to a synthetic env file with placeholder values (see video/README.md)")
     env_file = Path(os.environ.get("MASK_ENV", str(Path.home() / "Development/AI-DEMO-Standalone/standalone/privilege-a2a-anthropic-demo-LAB/.env")))
     try:
-        rules = onscreen_mask.mask_rules(env_file)
+        rules = onscreen_mask.mask_rules(env_file, allow_reserved=bool(REHEARSE or SAMPLE))
     except (OSError, onscreen_mask.MaskConfigError) as e:   # every take is masked, the sample too (its fixtures carry real hosts)
         log("no on-screen masks: refusing the take"); raise SystemExit(f"take.py: cannot build the on-screen masks from {env_file} ({type(e).__name__}): a public video must not show real hosts; set MASK_ENV to the lab's .env")
     MASK_SCRIPT = onscreen_mask.mask_script(rules)
     log("on-screen masks:", len(rules["pairs"]), "rules,", len(rules["detect"]), "leak detectors")
-    PUBLIC_IMAGES = public_images([OPENING_SLIDE, CLOSING_SLIDE, *SLIDES.values()], rules)   # before the browser opens: a bad copy stops the take now
+    PUBLIC_IMAGES = {} if REHEARSE else public_images([OPENING_SLIDE, CLOSING_SLIDE, *SLIDES.values()], rules)   # a take refuses unchecked images before the browser opens; rehearsal slides are text only
     log("slide images: redacted copies checked by OCR:", len(PUBLIC_IMAGES))
     profile = tempfile.mkdtemp(prefix="a2a-take-")
     # No "Save password?" bubble in the recording: switch the password manager off in this throw-away profile.
@@ -215,8 +230,8 @@ def main():
         else:
             page = ctx.pages[0] if ctx.pages else ctx.new_page(); clock0 = time.monotonic()
         clip = {"first": None, "last": None}   # seconds from clock0: when the first slide is drawn and when the closing slide has been held
-        page.goto(APP + "/"); page.wait_for_selector("#tab-aws")
-        page.select_option("[data-testid=theme-select]", THEME)
+        prepare_page(page); page.goto(APP + "/"); page.wait_for_selector("[data-testid=nav-aws]")
+        page.click("[data-testid=view-menu]"); page.click("[data-testid=view-theme-" + THEME + "]"); page.keyboard.press("Escape")
         if not HEADLESS:
             subprocess.run(["osascript", "-e", 'tell application "System Events" to set frontmost of (first process whose name is "Google Chrome for Testing") to true'], capture_output=True)
         page.bring_to_front(); page.wait_for_timeout(1500 if HEADLESS else 4500)   # a full-screen window needs a moment to settle
@@ -239,7 +254,7 @@ def main():
         g["crop"] = {"w": round(g["innerW"] * dpr), "h": round(g["innerH"] * dpr),
                      "x": round((g["screenX"] - ORIGIN_X) * dpr), "y": round((g["screenY"] - ORIGIN_Y + (g["outerH"] - g["innerH"])) * dpr)}
         (WORK / "ready.json").write_text(json.dumps(g)); log("ready", g)
-        page.evaluate("o => window.__cm.cap(o)", dict(n=0, total=TOTAL, title="Test frame", text="This is the recording area. Nothing is being recorded yet.", target="#tab-aws"))
+        page.evaluate("o => window.__cm.cap(o)", dict(n=0, total=TOTAL, title="Test frame", text="This is the recording area. Nothing is being recorded yet.", target="[data-testid=nav-aws]"))
         if WAIT_GO:
             log("waiting for go.flag")
             while not (WORK / "go.flag").exists():
@@ -284,7 +299,7 @@ def main():
             if clip["first"] is None: clip["first"] = time.monotonic() - clock0
             page.evaluate("o => window.__cm.slide(o)", payload)
             snap(name)
-            total_ms = int(_hold_slide(page, payload) * 1000 * (0.04 if REHEARSE else 1))   # the shared formula (owner rule 2026-11-22: no slide is held longer than 10 s)
+            total_ms = int(_hold_slide(page, payload) * 1000 * (0.04 if REHEARSE else 1))   # the shared formula (slide hold capped at 15 s since 2026-11-30)
             pre_ms = min(6000, int(total_ms * 0.45))
             page.wait_for_timeout(pre_ms)
             # Scroll a card taller than the viewport so the verdict line is not cut off in a silent recording.
@@ -328,8 +343,8 @@ def main():
 
         try:
             if SEGMENT == "end":
-                page.goto(APP + "/"); page.wait_for_selector("#tab-aws")
-                page.select_option("[data-testid=theme-select]", THEME); page.select_option("[data-testid=font-select]", FONT)
+                prepare_page(page); page.goto(APP + "/"); page.wait_for_selector("[data-testid=nav-aws]")
+                set_view(page, THEME, FONT)
                 page.wait_for_timeout(1500)
                 show_slide(SLIDES["protect"], extra=2.0, name="slide-protect", cap=54.0)   # "what else could it stop?"
                 show_slide(observability_slide(), extra=2.0, name="slide-observability", cap=40.0)   # what the run left behind, right before the closing
@@ -345,17 +360,10 @@ def main():
                 show_slide(OPENING_SLIDE, extra=4.0, name="opening", cap=36.0)
 
                 # ===================== Part 1: our two agents (A2A with remote agents tab) =====================
-                if SAMPLE:
-                    # The mock lab has no model, so the sample replays two recorded live runs of the chat route (kept in assets/, local only:
-                    # they carry internal hostnames). The tabs, the reel and the trace are still drawn by the lab from those events.
-                    fixtures = {"bob": (Path(__file__).parent / "assets" / "sample-part1-bob.sse").read_text(),
-                                "blocked": (Path(__file__).parent / "assets" / "sample-part1-blocked.sse").read_text()}
-                    def replay(route):
-                        body = json.loads(route.request.post_data or "{}")
-                        route.fulfill(status=200, headers={"Content-Type": "text/event-stream"}, body=fixtures["blocked" if "passenger-records-db" in body.get("message", "") else "bob"])
-                    page.route("**/chat", replay)
-                page.goto(APP + "/"); page.wait_for_selector("#tab-aws")
-                page.select_option("[data-testid=theme-select]", THEME); page.select_option("[data-testid=font-select]", FONT)
+                # Mock produces the same two labelled simulated exchanges. No recorded
+                # tenant traffic is read or replayed during a rehearsal.
+                prepare_page(page); page.goto(APP + "/"); page.wait_for_selector("[data-testid=nav-aws]")
+                set_view(page, THEME, FONT)
                 app_mode = page.evaluate("fetch('/api/info').then(r => r.json()).then(j => j.source)")   # the lab's Mock/Real switch
                 status = page.evaluate("fetch('/status').then(r => r.json())")
                 log("app mode (Mock/Real switch):", app_mode, "| status:", json.dumps({k: status.get(k) for k in ("mode", "viaGateway", "bearerOnA2A")}))
@@ -408,7 +416,7 @@ def main():
 
                 # ===================== Part 2: an agent in AWS (Custodian to AWS agent tab) =====================
                 show_slide(SLIDES["part2"], extra=2.0, name="slide-part2", cap=30.0)
-                page.click("#tab-aws"); page.wait_for_selector("#panel-aws:not([hidden])")
+                page.click("[data-testid=nav-aws]"); page.wait_for_selector("#panel-aws:not([hidden])")
                 page.wait_for_function("document.getElementById('aws-mode').textContent.length > 20", timeout=15000); page.wait_for_timeout(1200)
                 mode = page.inner_text("#aws-mode").strip(); live = mode.startswith("LIVE")
                 if not SAMPLE and not live:

@@ -22,7 +22,7 @@ export function analystCard(url: string): AgentCard {
         type: 'http',
         scheme: 'bearer',
         bearerFormat: 'JWT',
-        description: 'PingOne-issued access token for the calling user, validated at the PingOne Privilege gateway.',
+        description: 'PingOne-issued access token for the calling user, validated at the AI Gateway.',
       },
     },
     security: [{ pingone: [] }],

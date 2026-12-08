@@ -5,7 +5,7 @@ Tier: Demo
 Repo: https://github.com/curtismu7/privilege-a2a-anthropic-demo-LAB
 
 
-Three Node processes demonstrate A2A with remote agents (an access review at AirGuard Airlines, a fictional airline, is the worked example) through A2A and MCP, on
+Three Node processes demonstrate A2A with remote agents (an access review at PingAir Airlines, a fictional airline, is the worked example) through A2A and MCP, on
 Anthropic or Google models. The page is titled "A2A with remote agents". The main agent owns the browser conversation and delegates to the worker.
 The worker owns the access-review tools and calls the separate MCP process.
 
@@ -27,7 +27,7 @@ policies.
 
 ## Watch it
 
-The recorded demo, about seven minutes with numbered pop-ups, is on the repository's [Releases page](https://github.com/curtismu7/privilege-a2a-anthropic-demo-LAB/releases/tag/privilege-a2a-anthropic-demo-lab-video-2026-11-28): a monitor cut (1920x1080) and a laptop cut (1800x1168), with checksums. It is a real run: two of our agents over A2A, then our agent calling an agent in AWS (Bedrock AgentCore), every hop through the PingOne Privilege gateway, ending on a refused call. Hosts, ids and keys on screen are placeholders.
+The recorded demo, about seven minutes with numbered pop-ups, is on the repository's [Releases page](https://github.com/curtismu7/privilege-a2a-anthropic-demo-LAB/releases/tag/privilege-a2a-anthropic-demo-lab-video-2026-11-28): a monitor cut (1920x1080) and a laptop cut (1800x1168), with checksums. It is a real run: two of our agents over A2A, then our agent calling an agent in AWS (Bedrock AgentCore), every hop through the PingOne AI Gateway, ending on a refused call. Hosts, ids and keys on screen are placeholders.
 
 To walk through it yourself in the app, switch **Demo | Story** in the top bar (offline in Mock mode, labelled as a simulated run). Driving it for an audience? Read [docs/DEMO-DRIVER-GUIDE.md](docs/DEMO-DRIVER-GUIDE.md) first — what to ask, what each screen proves, and why the injection block is the centrepiece.
 
@@ -91,10 +91,10 @@ so its hop is checked on its own.
 The second tab shows one agent reaching another that runs in AWS, and who is accountable along the way:
 
 ```text
-custodian ──owns──▶ main agent ──A2A message/send (main key)──▶ Privilege gateway ──▶ AWS agent (Bedrock AgentCore)
+custodian ──owns──▶ main agent ──A2A message/send (main key)──▶ AI Gateway ──▶ AWS agent (Bedrock AgentCore)
 ```
 
-This app never talks to AWS. It calls a Privilege gateway route (a Remote Agent app that fronts the runtime) with the main
+This app never talks to AWS. It calls an AI Gateway route (a Remote Agent app that fronts the runtime) with the main
 agent's own key, so the gateway checks the key, the `a2a` scope and the remote-agent grant (which follows the custodian), then
 forwards to the runtime with its own credential. The tab lights up each step from the run's trace and shows what was sent
 (key masked) and what came back. A refusal (HTTP 400, 401, 403, 429) is shown as refused at the gateway; this app sees only the
@@ -122,23 +122,22 @@ On the AWS tab:
 - **Try a refused call.** Sends the first suggested question with a deliberately invalid credential (`REFUSAL_DEMO_CREDENTIAL`, a fixed string no gateway accepts; `POST /aws-agent` with `{"refusal": true}`). Against a live gateway the flow shows the refusal at the gateway and the AWS agent as not reached, and the trace shows the response's `WWW-Authenticate` challenge. In a simulated run the local stand-in refuses it.
 - **Secrets-hub explainer.** An off-by-default checkbox that shows where a Privilege secrets hub would sit. Display only: this app does not use a hub and cannot read how the gateway gets its credential.
 - **Account ids are masked.** Any 12-digit AWS account id (`?accountId=`, inside an ARN, URL-encoded or not) is replaced in the request, response and error text the page shows. The call itself still uses the real URL.
-- **Banner under the shell bar.** It says SIMULATED until `/status` shows the run goes through a gateway, then says LIVE.
+- **Mode pop-up.** On first opening a mode, it states whether the agents, handoffs, model calls and AWS/Bedrock calls are simulated locally or use the configured Real routes. It closes with **Got it** or Escape and is suppressed in Story.
 
 ## The shell bar (shared top menu)
 
-The page is one server-rendered document (`src/main-agent/ui.ts`) with a small React + Vite island for the shell bar only: the brand
-on the left, and the family's shared `TopMenu` on the right (Mode Mock/Real dropdown, Shelf, Reset, Theme, Text size).
+The page stays a server-rendered TypeScript document (`src/main-agent/ui.ts`). A small React + Vite island draws the shared `ShellBar`:
+brand, the Review / AWS / Bedrock navigation, Mock | Real, Demo | Story, Reset, Shelf, and the one View menu for theme and text size.
 
 - `web/src/top-menu/` is the whole `shared/top-menu/` directory of AI-DEMO-Standalone (rule 22), vendored byte for byte and pinned by
-  `top-menu.sha256` (`TopMenu.jsx`, `top-menu.css`). Never edit it here: change the canonical copy, then re-copy every file and
-  regenerate the pin (`cd web/src/top-menu && shasum -a 256 TopMenu.jsx top-menu.css > top-menu.sha256`). `test/topMenuPin.test.ts`
-  fails on an edited copy.
-- `web/src/Shell.jsx` wires it: the mode comes from `GET /api/info` (`source`) and switches with `POST /api/mode`; a 409 (Real not
-  configured) keeps the old value and shows the reason. Theme keeps `paad.theme` and `data-theme`, text size keeps `pa2a.font` and sets
-  `--fs` (`html { font-size: var(--fs, 16px) }`). Shelf comes from `GET /api/shelf`. This lab has no `docs/VERSION` or docs site, so no Help
-  or Version control is shown.
-- The island talks to the page script with two window events: `paad:mode` (`detail.mode`) and `paad:reset`. The chat code still reads the
-  mode through `window.__uiMode()`, and Reset runs the page's `resetAll`.
+  `top-menu.sha256`. Never edit it here: change the canonical copy, re-copy every file, and run `(cd web/src/top-menu && shasum -a 256 TopMenu.jsx ShellBar.jsx top-menu.css ReleaseNotes.jsx pageScroll.js > top-menu.sha256)`; `test/topMenuPin.test.ts`
+  proves the complete file list. `standalone-ui.css`, `mode-modal/`, `story/`, and `run-observability/` follow their own pin commands.
+- `web/src/Shell.jsx` reads the mode from `GET /api/info` (`source`) and switches with `POST /api/mode`; a 409 (Real not
+  configured) keeps the old value. The locked Real tooltip stays plain text; the adjacent **How to set up Real** link opens the setup guide, and a failed switch also offers that link in its mode-error note.
+  View keeps `paad.theme` and text size keeps `pa2a.font` (`html { font-size: var(--fs, 16px) }`). Shelf comes from `GET /api/shelf`.
+  Help opens the About view, which holds the moved wiring, prompt-proof, and AWS/Bedrock teaching text.
+- The island talks to the page script through window events: `paad:mode`, `paad:reset`, and its tab navigation; the page still announces `paad:run-start`, `paad:run-end`, and `paad:run-done` for Story and evidence updates. The chat code reads the
+  mode through `window.__uiMode()`, and **Reset** runs the page's `resetAll`.
 - `npm run build:web` builds `web/` into `dist/web`; the main agent serves it at `/web/assets/`. `npm run main` and `npm run dev`
   build it first. The Dockerfile and CI build it as part of `npm run build`.
 
@@ -188,7 +187,7 @@ server's log should show no `open_ticket` call.
 ## Requirements and local startup
 
 Use Node.js 26 or later. Copy `config.example` to `.env` (optional: with no `.env` the stack starts offline and
-heuristics mode works), set the Privilege gateway URLs, Agent Access keys and model IDs, then install dependencies
+heuristics mode works), set the AI Gateway URLs, Agent Access keys and model IDs, then install dependencies
 and start all three processes:
 
 ```bash
@@ -534,13 +533,13 @@ shared settings file in another folder, and nothing from another project.
   to change access gets a question back and runs nothing (`src/mockChat.ts`, spec `docs/specs/2026-12-05-mock-model-free.md`). The AWS
   card uses the local stand-in. API callers that send a vertical profile keep the model-free heuristics path (it delegates over A2A to
   `WORKER_A2A_URL`). This is the default without a provider setting.
-- **Real** = the actual model call. The Mode dropdown in the top menu enables it only when a model provider is configured:
-  `ANTHROPIC_API_KEY` (or the per-agent keys) for direct Anthropic, or a Privilege gateway through
+- **Real** = the actual model call. The shell's Mock | Real control enables it only when a model provider is configured:
+  `ANTHROPIC_API_KEY` (or the per-agent keys) for direct Anthropic, or an AI Gateway through
   `ANTHROPIC_BASE_URL` (or `GEMINI_BASE_URL`, `GROQ_BASE_URL`) with `MAIN_AGENT_KEY` and `WORKER_AGENT_KEY`, and
   `WORKER_A2A_URL`, `WORKER_TRACE_URL`, `MCP_URL` pointing at your gateway routes (steps above). Unconfigured, the
   Real option is disabled and `POST /api/mode {"source":"real"}` answers 409 with the how-to. Keys are write-only:
   scrubbed from every message, error and log line.
-- **UNVERIFIED**: Real against a live Privilege gateway or provider is owner-run; the tests use a local provider stub.
+- **UNVERIFIED**: Real against a live AI Gateway or provider is owner-run; the tests use a local provider stub.
 
 ## Injection: through, then blocked
 

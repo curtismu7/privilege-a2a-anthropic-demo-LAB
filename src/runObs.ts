@@ -28,7 +28,13 @@ const str = (v: unknown, max = 200): string => (typeof v === 'string' ? v.replac
 const statusOf = (e: TraceLike): number | null => (typeof e.wire?.status === 'number' ? e.wire.status : null);
 /** A tool reply the gateway's content check blocked: the measured wording is code content_blocked, "response blocked by security policy". Words like denied or forbidden are ordinary errors, not a block. */
 const isBlockedReply = (e: TraceLike): boolean => e.kind === 'error' && e.from === 'mcp' && /content_blocked|blocked by security policy/i.test(str(e.detail, 1000));
-const toolName = (e: TraceLike): string => str(e.text, 80).replace(/^analyst\s*(?:→|->)\s*/, '').replace(/\s+returned$|\s+failed$/, '');
+const toolName = (e: TraceLike): string => {
+  // The worker keeps its title readable and records the actual method on the first detail line.
+  // Legacy/story traces still carry it in text, so retain that fallback for older producers.
+  const detail = typeof e.detail === 'string' ? e.detail.slice(0, 100) : '';
+  return /^MCP tool: ([a-z][a-z0-9_]+)(?:\r?\n|$)/.exec(detail)?.[1]
+    ?? str(e.text, 80).replace(/^analyst\s*(?:→|->)\s*/, '').replace(/\s+returned$|\s+failed$/, '');
+};
 const failedStatus = (status: number | null): boolean => status !== null && status >= 400;
 const who = (v: unknown): string => str(v, 40).toLowerCase().replace(/[^a-z0-9_-]/g, '-') || 'unknown';
 
@@ -73,7 +79,8 @@ export function notesFor(e: TraceLike, at: number): RunNote[] {
     case 'error':
       if (isBlockedReply(e)) return [note('privilege', 'blocked', `A tool reply was stopped on its way back: the gateway's content check said it was blocked`), note('gateway', 'blocked', `The gateway did not pass the tool reply from ${from} to ${to}`)];
       if (status === 401 || status === 403) return [note('gateway', 'refused', `The gateway refused the call to ${to}, HTTP ${status}`)];
-      return [note('gateway', 'info', `${str(e.text, 120) || 'A hop failed'}${status ? `, HTTP ${status}` : ''}`)];
+      const method = e.from === 'mcp' && /^MCP tool: /.test(str(e.detail, 100)) ? `; MCP tool: ${toolName(e)}` : '';
+      return [note('gateway', 'info', `${str(e.text, 120) || 'A hop failed'}${method}${status ? `, HTTP ${status}` : ''}`)];
     case 'bedrock': // its rows come in `obs` (above); without them it says nothing
       return [];
     default:

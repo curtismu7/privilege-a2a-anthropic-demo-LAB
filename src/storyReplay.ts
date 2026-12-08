@@ -13,7 +13,7 @@ export interface SimulatedRun { kind: 'allowed' | 'blocked'; steps: SimulatedSte
 const GATEWAY = 'https://gateway.example/workeragent/a2a/jsonrpc';
 const KEY = '<agent access key, simulated>';
 // The hop's call line is the shape a live run sends through the gateway; the note under it says this one was not sent (criterion 19: nothing made up).
-const NOT_SENT = '\n\n(Simulated: this request was not sent. Mock runs inside the lab; a live run sends it through your Privilege gateway.)';
+const NOT_SENT = '\n\n(Simulated: this request was not sent. Mock runs inside the lab; a live run sends it through your AI Gateway.)';
 const NOT_RECEIVED = '\n\n(Simulated: no call was made; this reply was built by the lab from its seeded data.)';
 export const TOOL_REPLY = {
   user: { id: 'bob.reyes', name: 'Bob Reyes', email: '[REDACTED:pii]', department: 'Revenue and Payments', employmentType: 'employee', manager: 'dana.olsen', status: 'active' },
@@ -64,7 +64,7 @@ function entitlementsRun(userId: string, question: string): SimulatedRun {
 export function simulatedRunFor(id: MockCaseId, question: string): SimulatedRun {
   if (id === 'resource') {
     return build(question, 'get_access_grants', '{"resource":"passenger-records-db"}',
-      { delayMs: 500, event: 'trace', payload: { kind: 'error', text: 'get_access_grants failed', detail: 'Streamable HTTP error: Error POSTing to endpoint: {"error":{"code":"content_blocked","message":"response blocked by security policy"}}', from: 'mcp', to: 'analyst' } },
+      { delayMs: 500, event: 'trace', payload: { kind: 'error', text: 'get_access_grants failed', detail: 'Streamable HTTP error: Error POSTing to endpoint: {"error":{"code":"content_blocked","message":"response blocked by security policy"}}', from: 'mcp', to: 'analyst', obs: [{ layer: 'privilege', outcome: 'blocked', message: "A tool reply was stopped on its way back: the gateway's content check said it was blocked (simulated)" }, { layer: 'gateway', outcome: 'blocked', message: 'The gateway did not pass the tool reply from mcp to analyst (simulated)' }] } },
       BLOCKED_ANSWER, 'blocked');
   }
   if (id === 'bob') {

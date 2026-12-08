@@ -1,48 +1,80 @@
 # top-menu
 
-The standardized right side of the shell bar for every -LAB app, owner-approved
-2026-11-11 (mock: `shared/top-menu-mock.html`).
+The one top menu for every -LAB app (criterion 28, owner-approved 2026-12-06).
+Spec and control catalogue: `docs/specs/2026-12-06-top-menu-standard.md` §3.
+Mock: `docs/final-ui-standard/after-top-menu-2026-12-06.html`.
 
-Layout: three right-aligned control rows (brand + nav stay on the top line at the
-left). **Sign in stands alone** — absolutely centered on the top line; the app's
-`shell-bar` must set `position: relative` for the slot to position against it.
+## The parts
 
-Row 1: 1. `mode` — Mock/Real dropdown, accent-filled so it stands out, wired to `/api/mode`
-        2. `vertical` — industry selector, where the lab has verticals
-        3. `present` — presenter toggle, where the lab has one
-Row 2: 4. `talkTrack` — talk-track/script toggle (kept separate from Present; render
-            only where a script exists)
-        5. `shelfUrl` — Shelf link back to the launcher (or pass an existing `<ShelfLink/>` as `children`)
-        6. `help` — the lab's documentation: a link (new tab) when `href` is given, otherwise a
-            button that calls `onClick` (default: go to `#readme`); optional `label` (default
-            "Help") and `title`
-        7. `version` — About/version button (from the lab's VERSION file)
-        8. `onReset` — Reset button
-Row 3: 9. `theme` — Light / Dark / Auto dropdown
-       10. `fontSize` — S / M / L dropdown + A−/A+ steppers (root font via `--fs`)
-Plus:  `showSignIn` + `signedIn` — Sign in (the bar's one primary), shown only when Real
-            mode is active and the lab needs auth; shows "Signed in as …" + Sign out when in
-       `extra` / `children` — lab-specific controls, same chrome
+- `ShellBar.jsx` draws the whole bar: brand and nav on the left, then `TopMenu`'s tools on the right.
+  Props: `brand { mark, name, href? }`, `nav { items: [{ id, label, href? }], current, onSelect(id) }`.
+  Every other prop goes to `TopMenu`.
+- `TopMenu.jsx` draws the tools. Its header comment lists every prop. `CATALOGUE` names each control (B1, N1, T1 to T13).
+- `top-menu.css` holds the bar's layout. The layout rules are scoped to `.shell-bar--std`.
+  The controls are not: a re-vendored `TopMenu.jsx` changes every lab's bar (see "Moving a lab" below).
+  So re-vendor `top-menu` only in the sweep PR that moves the lab to `ShellBar`.
+- `ReleaseNotes.jsx` is the dialog behind "What's new in vX.Y.Z".
+- `pageScroll.js` is the page-scroll gesture (below).
 
-`mode.realHint` is the Real option's tooltip while Real is unavailable; pass
-`mode.realHintAlways: true` to show it while Real is available too (off by default, so a
-lab's existing option titles do not change).
+## The tools, in order
 
-Colours: the controls' fill, text and border read only the shared tokens (`--surface-2`,
-`--text`), so they follow the theme and the `P10` pattern check passes. No colour
-literals and no component-local colour variables here; a lab that needs a different
-look changes the shared tokens, never this file.
+Mode, Demo | Story, Present, Talk track, Reset, one allowlisted extra, Help, View, Sign in, Back to, Shelf, Menu.
+A lab leaves out what it does not have; the rest keep their order.
+
+- **Mode** and **Demo | Story** are segmented controls. Wire Demo | Story with `useStoryView(prefix)` from `shared/story`.
+- **Present** and **Talk track** are toggles. **Reset** is a button; the lab asks "Reset the lab?" itself.
+- The **extra** is one allowlisted control: an icon plus a `tbtn__label`, so it still reads when labels hide.
+  On a consumer-first lab (criterion 29) it is the agent-run kit's `ViewSwitch` ("Show details" / "Consumer view", a plain neutral `tbtn`), passed by `ConsumerViews`.
+- **Help** is a menu: Help for this lab, What's new in vX.Y.Z, Download Postman collection.
+- **View** is a menu: Theme (System, Light, Dark), Text size (Small, Medium, Large) and Business (`vertical`).
+  It is the one theme control.
+- **Sign in** is a neutral button. Signed in, it is a menu with Sign out.
+- **Back to** and **Shelf** are links.
+
+## Size and the overflow guard
+
+One row that never wraps: 56px from 600px up, at most 64px at 375px. Container steps by the bar's width:
+The bar draws its own box (dark in both themes, the gradient rule, edge to edge); a lab sets nothing on it.
+1200 to 1299 hides labels, 1099 and under swaps Demo | Story for one Story toggle, 899 and under moves nav into the sheet.
+When the row would still overflow, `TopMenu` sets `data-fit` 1 to 5 on the bar: long labels go, then every label,
+then the Story toggle, then nav, then the phone layout. Below 600px every tool but Mode is in the Menu sheet.
+
+## Moving a lab (what changes for its tests)
+
+- `help-link`, `version` and `postman-download` are items in the Help menu. Open `help-menu` first.
+- `sign-out` is in the account menu. Open `who` first.
+- `vertical-select` is a Business button group in the View menu, not a `<select>`. Open `view-menu`, then click
+  `view-vertical-<id>`.
+- Text size is Small, Medium and Large (`view-font-S|M|L`). The `*-font-stepper` is gone.
+- Sign in is a neutral button in the row (`sign-in`). The centred slot and its red style are gone.
+- The Demo or Story group is named "Demo or Story" (it was "View").
+- A bare-node `extra` is hidden below 600px. Pass `{ node, sheet }` so the sheet has a copy.
+- The bar must sit directly in the page body: its negative margin cancels the shared body padding.
 
 ## Vendor into an app
 
 ```sh
 mkdir -p web/src/top-menu
-cp "$META/shared/top-menu/TopMenu.jsx" "$META/shared/top-menu/top-menu.css" web/src/top-menu/
-(cd web/src/top-menu && shasum -a 256 TopMenu.jsx top-menu.css > top-menu.sha256)
+cp "$META/shared/top-menu/"{ShellBar.jsx,TopMenu.jsx,ReleaseNotes.jsx,pageScroll.js,top-menu.css} web/src/top-menu/
+(cd web/src/top-menu && shasum -a 256 TopMenu.jsx ShellBar.jsx top-menu.css ReleaseNotes.jsx pageScroll.js > top-menu.sha256)
 ```
 
-Import `top-menu.css` once (e.g. in `main.jsx`). Controlled component: theme and
-fontSize state live in the app. `applyFontSize(step)` sets the root `--fs`; add
-`html { font-size: var(--fs, 16px); }` in the app stylesheet to make it take effect.
+Import `top-menu.css` once (for example in `main.jsx`). The component is controlled: theme, text size, mode and the
+Story view live in the app. `applyFontSize(step)` sets the root `--fs` (S/M/L = 14/16/18px); add
+`html { font-size: var(--fs, 16px); }` in the app stylesheet. The bar's base block (`.seg`, `.tbtn`, `.pop`, `.sheet`)
+stays in the shared `standalone-ui.css`. A lab adds no rule of its own on the bar.
 
-Check the vendored copies: `scripts/check-top-menu.sh` in the meta repo.
+`mode.realHint` is the Real side's tooltip while Real is unavailable; `mode.realHintAlways: true` shows it always.
+Colours read only shared tokens (rule P10). Change them in the shared tokens, never here.
+
+Check the vendored copies with `scripts/check-top-menu.sh` in the meta repo.
+
+## Page scroll (criterion 27, owner 2026-12-06)
+
+`TopMenu` installs `pageScroll.js` once: hold the left button, then the right, and drag or turn the wheel to move the page (or the
+full-screen panel). Vendor `pageScroll.js` with `TopMenu.jsx` (it is imported) and pin it beside it. The cursor rule is in
+`top-menu.css`; its source is `page-scroll-cursor.svg` (reference only, not vendored). `shared/agent-run/rightDragScroll.js` re-exports
+the same function, and two installs share one set of listeners. Spec: `docs/specs/2026-12-06-page-scroll-one-gesture.md`.
+Known limit: the gesture adds its window wheel listener (capture) when the chord starts, so a window capture wheel listener that a page
+registered before that still sees the chord's wheel events. None exists in the kit or the labs today; if one is added, have it ignore
+events while `html.rds-dragging` is set.

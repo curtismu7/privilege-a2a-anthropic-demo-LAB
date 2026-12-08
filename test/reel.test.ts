@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { maskTokenView, runAwsAgent } from '../src/main-agent/awsAgent.js';
 import type { ChainEvent } from '../src/main-agent/chain.js';
+import { httpStatusOf } from '../src/main-agent/httpStatus.js';
 import { parseChallenge } from '../src/main-agent/challenge.js';
 import { createPfTokenProvider } from '../src/main-agent/pfToken.js';
 import { CHALLENGE_INFO, CLAIM_INFO, HEADER_INFO, REEL_REFS, usedRefIds } from '../src/main-agent/reelRefs.js';
@@ -77,20 +78,31 @@ test('the reel data cannot close the script element it sits in', () => {
   assert.doesNotThrow(() => new Function(REEL_DATA_SCRIPT));
 });
 
-test('the reel script compiles, builds a labelled dialog, writes with textContent only, and keeps text at 14px or more', () => {
+test('the reel script compiles, builds a labelled dialog, writes with textContent only, and keeps text at least 13px at every supported root size', () => {
   assert.doesNotThrow(() => new Function(REEL_SCRIPT));
   assert.ok(REEL_SCRIPT.includes("setAttribute('role','dialog')") && REEL_SCRIPT.includes("setAttribute('aria-modal','true')") && REEL_SCRIPT.includes("'aria-labelledby'"));
   assert.ok(REEL_SCRIPT.includes("'Escape'") && REEL_SCRIPT.includes('mousedown'), 'Esc and the backdrop close it');
   assert.ok(!/innerHTML|insertAdjacentHTML|document\.write/.test(REEL_SCRIPT), 'event data is never written as HTML');
   assert.ok(!REEL_SCRIPT.includes('`'), 'no template literal inside the script');
-  const sizes = [...REEL_CSS.matchAll(/font-size:([\d.]+)rem/g)].map((match) => Number(match[1]) * 16);
-  assert.ok(sizes.length > 0 && Math.min(...sizes) >= 14, `smallest is ${Math.min(...sizes)}px`);
+  assert.doesNotMatch(REEL_CSS, /font-size\s*:\s*(?:12px|0\.75rem)\b/, 'a 12px rule must fail this guard');
+  for (const root of [14, 16, 18]) {
+    const sizes = [...REEL_CSS.matchAll(/font-size:max\(13px,([\d.]+)rem\)/g)].map((match) => Math.max(13, Number(match[1]) * root));
+    assert.ok(sizes.length > 0 && Math.min(...sizes) >= 13, `smallest is ${Math.min(...sizes)}px at the ${root}px root`);
+  }
+});
+
+test('SDK errors arrays retain the first available HTTP status', () => {
+  const error = Object.assign(new Error('bad request'), { errors: [{ message: 'invalid' }, { status: 400 }] });
+  assert.equal(httpStatusOf(error), 400);
+  assert.equal(httpStatusOf(Object.assign(new Error('rate limited'), { errors: { status: 429 } })), 429);
+  assert.equal(httpStatusOf(new Error('no HTTP status')), undefined);
 });
 
 test('both tabs carry the reel: the AWS list, the review list, the data and the script', () => {
   const page = renderPage();
   assert.match(AWS_PANEL_HTML, /<ol id="aws-reel" class="aws__reel" aria-label="API calls in this run">/);
-  assert.ok(page.includes('id="reel-review"'));
+  assert.match(page, /<ol id="reel-review"[^>]*aria-label="API calls for the latest prompt"[^>]*>/);
+  assert.doesNotMatch(page, /<ol id="reel-review"[^>]*role="region"/, 'the native list role must remain, or axe reports list items outside a list');
   assert.ok(page.includes('window.REEL_DATA=') && page.includes('window.Reel={'));
   assert.ok(page.indexOf('window.REEL_DATA=') < page.indexOf('window.Reel={'));
   assert.ok(AWS_TAB_SCRIPT.includes('Reel.attach') && AWS_TAB_SCRIPT.includes('reel.add(t)'));

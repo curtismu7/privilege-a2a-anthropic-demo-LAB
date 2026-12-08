@@ -31,13 +31,13 @@ A2A is how one agent hands work to another. Part 1: our two agents. Part 2: an a
 - Nothing in the middle decides
 - No place to stop a bad call
 
-## Column B: These demos: the Privilege gateway
+## Column B: These demos: the AI Gateway
 - Each agent shows its own identity to the gateway
 - The gateway checks and screens, then forwards
 - One place to see and refuse every call
 
 ## Verdict
-This is a real run, not a mock: live agents, a live gateway and a live AWS agent.
+In a recording, live agents use the AI Gateway and AWS. In Mock, every stand-in is simulated.
 
 ---
 
@@ -220,7 +220,7 @@ Excerpts, ids masked. Logs can stream to a SIEM (Ping's docs).
 Part 3: the gateway signs the Bedrock call
 
 ## Lead
-Our agent's model call goes through the Privilege gateway to Amazon Bedrock. Every run in this part is simulated.
+Our agent's model call goes through the AI Gateway to Amazon Bedrock. Every run in this part is simulated.
 
 ## Column A: The AWS identity
 - Sign as this gateway (IAM): SigV4, no stored AWS key
@@ -241,7 +241,7 @@ Simulated: nothing in Privilege or AWS is called. A live run needs a gateway wit
 # Slide: protect
 
 ## Title
-What the Privilege gateway can protect
+What the AI Gateway can protect
 
 ## Lead
 One enforcement point for agent traffic (Ping's Agent Privilege docs).
@@ -278,14 +278,14 @@ SAMPLE: simulated, not a live run
 Local stand-ins, so you can review wording and pacing.
 
 ## Column A: What is simulated
-- Part 1 is replayed from two recorded live runs
+- Part 1 replays the same access-review shape in Mock
 - The AWS agent is a local stand-in
 - The refusals come from the stand-ins
 - No token mint, so the token scenes are skipped
 
 ## Column B: What is genuine
 - The script, captions and slides
-- The console screenshots
+- The real screenshot evidence only in a published recording
 - The tabs, reel and trace, as the lab draws them
 
 ## Verdict
@@ -556,7 +556,7 @@ With no route set, this tab uses a local stand-in and says so. This one says LIV
 Ask it to use its tool
 
 ## Text
-The AWS agent has one tool, add_numbers. We ask it to add two large numbers and show the exact call, so the answer can only come from the AWS side.
+The published recording asks the AWS agent to add two large numbers with add_numbers. Mock plays the same protocol while clearly identifying its local stand-in.
 
 ---
 
@@ -606,7 +606,7 @@ One JSON-RPC 2.0 message goes to the gateway with the same token. The method on 
 The AWS agent answers
 
 ## Text
-The reply is the AWS agent's own, passed through the gateway. The specification says a server must authenticate every request (section 7.4); that happened before the agent saw the message.
+A live reply is the AWS agent's own, passed through the gateway; Mock labels its local reply. In Real, the server authenticates the request before the agent sees it (A2A section 7.4).
 
 ---
 
@@ -616,7 +616,7 @@ The reply is the AWS agent's own, passed through the gateway. The specification 
 The answer on screen
 
 ## Text
-The agent shows the exact call it made, add_numbers, and the sum: 1,111,111,110. This text came from the agent running in AWS. All four boxes lit up, in order.
+In the live recording the agent showed add_numbers and the sum: 1,111,111,110. Mock instead explains its local cloud-access stand-in, so no AWS call is claimed.
 
 ---
 
@@ -716,7 +716,7 @@ In this preview the local stand-in refuses the invalid credential with HTTP 401.
 Sample closing lead
 
 ## Text
-A preview run against local stand-ins. The final take makes the same calls through the Privilege gateway.
+A preview run against local stand-ins. The final take makes the same calls through the AI Gateway.
 
 ---
 

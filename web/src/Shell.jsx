@@ -1,46 +1,49 @@
 import React, { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import TopMenu, { applyFontSize } from "./top-menu/TopMenu.jsx";
-import StoryToggle, { storyKey } from "./story/StoryToggle.jsx";
+import ShellBar from "./top-menu/ShellBar.jsx";
+import { applyFontSize } from "./top-menu/TopMenu.jsx";
+import { storyKey, useStoryView } from "./story/StoryToggle.jsx";
+import ModeModal from "./mode-modal/ModeModal.jsx";
 
-// Story mode is loaded only when the viewer switches it on, so the page in Demo mode does not pay for it.
 const StoryRoot = lazy(() => import("./StoryRoot.jsx"));
 export const STORY_PREFIX = "a2a";
 
-// If the Story chunk cannot load (the lab was rebuilt, a stale file name, the network) the shell bar must survive: Demo mode is never taken down by Story.
 export class StoryBoundary extends React.Component {
   constructor(props) { super(props); this.state = { failed: false }; }
   static getDerivedStateFromError() { return { failed: true }; }
   render() {
     if (!this.state.failed) return this.props.children;
-    return (
-      <div className="story-bar" role="alert" data-testid="story-error">
-        <span className="story-msg">Story could not load. Reload the page and try again.</span>
-        <button type="button" onClick={this.props.onExit}>Exit</button>
-      </div>
-    );
+    return <div className="story-bar" role="alert" data-testid="story-error"><span className="story-msg">Story could not load. Reload the page and try again.</span><button type="button" onClick={this.props.onExit}>Exit</button></div>;
   }
 }
 
-// The shell bar's controls for the lab page. The page itself stays server-rendered with its own vanilla script; this island
-// renders only the shared TopMenu and talks to that script through three window events and nothing else:
-//   paad:mode   (detail.mode = "mock" | "real")  the current mode, sent once it is known and after every switch
-//   paad:reset  the Reset button was pressed; the page script clears the chat and the trace
-// The page script keeps window.__uiMode() and reads the mode from paad:mode, so the chat code is unchanged.
-
-export const THEME_KEY = "paad.theme"; // the keys the page already used
+export const THEME_KEY = "paad.theme";
 export const FONT_KEY = "pa2a.font";
-export const SETUP_URL = "/setup/"; // the Privilege setup guide page, served by the main agent (src/main-agent/index.ts)
-export const REAL_HINT = "Real needs a model provider: set ANTHROPIC_API_KEY (or a Groq/llama.cpp config) and restart. Mock (heuristics) works offline.";
-
+export const SETUP_URL = "/setup/";
+export const REAL_HINT = "Real needs a model provider: set ANTHROPIC_API_KEY (or a Groq/llama.cpp config) and restart. Mock works offline. How to set up Real: /setup/.";
+export const MODE_LINES = {
+  mock: "Simulated on this machine: the agents, A2A handoff, MCP hop, AWS and Bedrock calls. No model call and nothing leaves this machine.",
+  real: "REAL: model calls use the configured provider. Routed calls use your configured AI Gateway; direct-provider configurations do not. A2A hops use their configured routes, either local /a2a or through the AI Gateway. Injection uses the configured AI Gateway route and injection keys.",
+};
+const withSetupGuide = (line) => <>{line} <a href={SETUP_URL} data-testid="setup-guide-link">How to set up Real</a>.</>;
+const MODAL_LINES = { mock: withSetupGuide(MODE_LINES.mock), real: withSetupGuide(MODE_LINES.real) };
 const FONT_STEPS = ["S", "M", "L"];
 const THEMES = ["auto", "light", "dark"];
-
+const NAV = [
+  { id: "review", label: "A2A with remote agents" },
+  { id: "aws", label: "Custodian to AWS agent" },
+  { id: "bedrock", label: "Gateway to Bedrock (IAM)" },
+  { id: "about", label: "About this demo" },
+];
 const readStore = (key) => { try { return window.localStorage.getItem(key); } catch { return null; } };
-const writeStore = (key, value) => { try { window.localStorage.setItem(key, value); } catch { /* storage blocked: the choice just does not persist */ } };
-
+const writeStore = (key, value) => { try { window.localStorage.setItem(key, value); } catch { /* storage is optional */ } };
 const announceMode = (mode) => window.dispatchEvent(new CustomEvent("paad:mode", { detail: { mode } }));
-
-// "auto" leaves data-theme off so the OS setting decides, as the page always did.
+// The classic return-link script runs before this module hydrates. Keep its
+// announced target for the first render instead of losing a one-shot event.
+const initialReturn = () => {
+  const pending = new window.CustomEvent("paad:return-link-read");
+  window.dispatchEvent(pending);
+  return pending.returnTo || null;
+};
 const applyTheme = (theme) => {
   if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
   else delete document.documentElement.dataset.theme;
@@ -48,85 +51,78 @@ const applyTheme = (theme) => {
 
 export default function Shell() {
   const [mode, setMode] = useState("mock");
-  const [realAvailable, setRealAvailable] = useState(null); // null until /api/info answers
-  const [note, setNote] = useState("");
+  const [realAvailable, setRealAvailable] = useState(null);
   const [shelfUrl, setShelfUrl] = useState(null);
   const [theme, setTheme] = useState(() => (THEMES.includes(readStore(THEME_KEY)) ? readStore(THEME_KEY) : "auto"));
   const [fontStep, setFontStep] = useState(() => (FONT_STEPS.includes(readStore(FONT_KEY)) ? readStore(FONT_KEY) : "M"));
-  const [storyOn, setStoryOn] = useState(false);
-  const [modeKnown, setModeKnown] = useState(false); // Story waits for the server's mode: it must not start in the wrong one
-  const [toggleKey, setToggleKey] = useState(0);
-
-  // Rule 19: the mode shown is the server's current mode (GET /api/info `source`), never the launch mode.
-  useEffect(() => {
-    let live = true;
-    fetch("/api/info", { headers: { Accept: "application/json" } })
-      .then((r) => r.json())
-      .then((info) => {
-        if (!live) return;
-        const current = (info.source || info.mode) === "real" ? "real" : "mock";
-        setMode(current);
-        setRealAvailable(info.realAvailable !== false);
-        announceMode(current);
-        setModeKnown(true);
-      })
-      .catch(() => { if (live) setModeKnown(true); /* the select stays on Mock, which is what the page script assumes too */ });
-    return () => { live = false; };
-  }, []);
+  const [modeNote, setModeNote] = useState(null);
+  const [modeKnown, setModeKnown] = useState(false);
+  const [currentTab, setCurrentTab] = useState(() => ["aws", "bedrock", "about"].includes(window.location.hash.slice(1)) ? window.location.hash.slice(1) : "review");
+  const [returnTo, setReturnTo] = useState(initialReturn);
+  const storyView = useStoryView(STORY_PREFIX);
+  const storyOn = storyView[0] === "story";
 
   useEffect(() => {
     let live = true;
-    fetch("/api/shelf", { credentials: "omit", headers: { Accept: "application/json" } })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (live && d && d.shelfUrl) setShelfUrl(d.shelfUrl); })
-      .catch(() => { /* no shelf configured or unreachable: no button */ });
+    fetch("/api/info", { headers: { Accept: "application/json" } }).then((r) => r.json()).then((info) => {
+      if (!live) return;
+      const current = (info.source || info.mode) === "real" ? "real" : "mock";
+      setMode(current); setRealAvailable(info.realAvailable !== false); announceMode(current); setModeKnown(true);
+    }).catch(() => { if (live) setModeKnown(true); /* An unknown read cannot prove that Real is unavailable or announce a false Mock mode. */ });
     return () => { live = false; };
   }, []);
-
+  useEffect(() => {
+    let live = true;
+    fetch("/api/shelf", { credentials: "omit", headers: { Accept: "application/json" } }).then((r) => (r.ok ? r.json() : null)).then((d) => { if (live && d?.shelfUrl) setShelfUrl(d.shelfUrl); }).catch(() => {});
+    const tab = (e) => { if (["review", "aws", "bedrock", "about"].includes(e.detail?.tab)) setCurrentTab(e.detail.tab); };
+    const hash = () => { const tab = window.location.hash.slice(1); if (["aws", "bedrock", "about"].includes(tab)) setCurrentTab(tab); };
+    const returned = (e) => setReturnTo(e.detail || null);
+    window.addEventListener("paad:tab", tab); window.addEventListener("hashchange", hash); window.addEventListener("paad:return-link", returned);
+    return () => { live = false; window.removeEventListener("paad:tab", tab); window.removeEventListener("hashchange", hash); window.removeEventListener("paad:return-link", returned); };
+  }, []);
   useEffect(() => { applyTheme(theme); }, [theme]);
   useEffect(() => { applyFontSize(fontStep); }, [fontStep]);
 
   const changeMode = useCallback(async (next) => {
-    setNote("");
     try {
       const res = await fetch("/api/mode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source: next }) });
       const body = await res.json().catch(() => ({}));
-      if (res.ok) {
-        const current = body.mode === "real" ? "real" : "mock";
-        setMode(current);
-        announceMode(current);
-        return;
-      }
-      // Not switched (409 when Real is not configured): the select keeps its old value and the reason shows next to it.
+      if (res.ok) { const current = body.mode === "real" ? "real" : "mock"; setModeNote(null); setMode(current); announceMode(current); return; }
       if (res.status === 409) setRealAvailable(false);
-      setNote(res.status === 409 ? body.message || REAL_HINT : body.message || body.error || "The mode was not changed.");
+      const message = body.message || body.error || (res.status === 409 ? REAL_HINT : `The mode was not changed (HTTP ${res.status}).`);
+      setModeNote({ message, setup: res.status === 409 });
+      window.dispatchEvent(new CustomEvent("paad:mode-error", { detail: { message, setupUrl: res.status === 409 ? SETUP_URL : undefined } }));
     } catch (error) {
-      setNote(`Could not switch mode: ${error.message}`);
+      const message = `Could not switch mode: ${error.message}`;
+      setModeNote({ message, setup: false });
+      window.dispatchEvent(new CustomEvent("paad:mode-error", { detail: { message } }));
     }
   }, []);
-
-  const changeTheme = (next) => { setTheme(next); writeStore(THEME_KEY, next); };
-  const changeFont = (next) => { setFontStep(next); writeStore(FONT_KEY, next); };
-  const reset = () => window.dispatchEvent(new CustomEvent("paad:reset"));
-  const onView = useCallback((on) => setStoryOn(on), []);
-  // Exit in the Story bar: back to Demo, remembered, and ?story=1 dropped from the address so a reload stays in Demo.
+  const selectTab = useCallback((tab) => {
+    setCurrentTab(tab);
+    window.dispatchEvent(new CustomEvent("paad:navigate", { detail: { tab } }));
+  }, []);
   const leaveStory = useCallback(() => {
     writeStore(storyKey(STORY_PREFIX), "demo");
     try { const u = new URL(window.location.href); if (u.searchParams.has("story")) { u.searchParams.delete("story"); window.history.replaceState(null, "", u); } } catch { /* no address to tidy */ }
-    setToggleKey((k) => k + 1);
-  }, []);
+    storyView[1]("demo");
+  }, [storyView[1]]);
 
-  return (
-    <>
-    <TopMenu
-      mode={{ value: mode, onChange: changeMode, realAvailable, realHint: REAL_HINT }}
-      theme={{ value: theme, onChange: changeTheme }}
-      fontSize={{ value: fontStep, onChange: changeFont }}
+  return <>
+    <ShellBar
+      brand={{ mark: "A2A", name: "Privilege A2A", href: "#review" }}
+      nav={{ items: NAV, current: currentTab, onSelect: selectTab }}
+      mode={{ value: mode, onChange: changeMode, realAvailable, realHint: REAL_HINT, realHintAlways: realAvailable === false }}
+      demoStory={{ value: storyView[0], onChange: storyView[1] }}
+      onReset={() => window.dispatchEvent(new CustomEvent("paad:reset"))}
+      help={{ onClick: () => selectTab("about") }}
+      theme={{ value: theme, onChange: (next) => { setTheme(next); writeStore(THEME_KEY, next); } }}
+      fontSize={{ value: fontStep, onChange: (next) => { setFontStep(next); writeStore(FONT_KEY, next); } }}
       shelfUrl={shelfUrl || undefined}
-      onReset={reset}
-      extra={<>{realAvailable === false ? <a className="shell-setup-link" href={SETUP_URL} target="_blank" rel="noopener" data-testid="setup-link">How to set up Real</a> : null}{note ? <span className="shell-note" role="alert" data-testid="mode-note">{note}</span> : null}<StoryToggle key={toggleKey} prefix={STORY_PREFIX} onChange={onView} /></>}
+      returnTo={returnTo || undefined}
     />
+    {modeNote && <span className="shell-note" data-testid="mode-note" role="alert">{modeNote.setup ? withSetupGuide(modeNote.message) : modeNote.message}</span>}
+    <ModeModal mode={modeKnown ? mode : null} storageKey="a2a-anthropic-mode" lines={MODAL_LINES} suppress={storyOn} />
     {storyOn ? <StoryBoundary onExit={leaveStory}><Suspense fallback={null}><StoryRoot mode={mode} ready={modeKnown} onExit={leaveStory} prefix={STORY_PREFIX} /></Suspense></StoryBoundary> : null}
-    </>
-  );
+  </>;
 }

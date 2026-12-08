@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for the video's bridge to the shared Story code. Run: python3 video/test_story_bridge.py   (needs node; the real-browser checks in InABrowser run when Playwright and its Chromium are installed and are skipped otherwise)
-The golden numbers are what take.py's own formulas gave before it moved to the shared hold.js (max(5.0, words*0.30+2.2) and min(10.0, max(6.0, words*0.25+3.0)))."""
+The golden numbers are the shared hold.js formulas (max(5.0, words*0.30+2.2) and min(15.0, max(6.0, words*0.25+3.0)); the owner raised the slide ceiling from 10 to 15 on 2026-11-30)."""
 import json, os, shutil, subprocess, sys, tempfile, threading, unittest
 from unittest import mock
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -40,7 +40,7 @@ class Classic(unittest.TestCase):
 
 class Holds(unittest.TestCase):
     @unittest.skipUnless(HAVE_NODE, "node not available")
-    def test_normal_speed_equals_the_numbers_take_py_always_produced(self):
+    def test_normal_speed_matches_the_current_shared_readable_hold_formula(self):
         hold = story_bridge.classic("hold.js")
         code = hold + """
         const w = (n) => Array.from({ length: n }, (_, i) => 'w' + i).join(' ');
@@ -53,7 +53,7 @@ class Holds(unittest.TestCase):
         got = json.loads(node(code))
         self.assertEqual(got["bubble"], [5.0, 5.0, 5.2, 8.2, 20.2])
         self.assertEqual(got["quirk"], [6.1, 8.8])
-        self.assertEqual(got["slide"], [6.0, 6.25, 8.25, 10.0, 10.0])
+        self.assertEqual(got["slide"], [6.0, 6.25, 8.25, 13.25, 15.0])
 
 class Payload(unittest.TestCase):
     CFG = {"image": None, "wide": False, "title": "T", "lead": "L", "col_a_heading": "A", "col_a_lines": ["a1"], "col_b_heading": "B", "col_b_lines": ["b1", "b2"], "verdict": "V"}
@@ -210,11 +210,11 @@ class InABrowser(unittest.TestCase):
         self.page.evaluate(story_bridge.overlay_script())                       # run it again in the same page
         self.assertEqual(self.page.evaluate("() => typeof window.__cm.cap"), "function")
 
-    def test_the_hold_of_a_real_captions_slide_is_the_old_formula_and_extra_and_cap_are_gone(self):
+    def test_the_hold_of_a_real_captions_slide_uses_the_shared_formula(self):
         cfg = {**Payload.CFG, "lead": W(20), "col_a_lines": ["a b c"], "col_b_lines": ["d e"], "verdict": "v w"}
         payload = story_bridge.slide_payload(cfg, "/nonexistent")
         words = len((cfg["lead"] + " " + " ".join(cfg["col_a_lines"]) + " " + " ".join(cfg["col_b_lines"]) + " " + cfg["verdict"]).split())
-        self.assertEqual(story_bridge.hold_slide(self.page, payload), min(10.0, max(6.0, words * 0.25 + 3.0)))
+        self.assertEqual(story_bridge.hold_slide(self.page, payload), min(15.0, max(6.0, words * 0.25 + 3.0)))
         self.assertEqual(story_bridge.hold_bubble(self.page, W(10), ["asks: a b c"]), max(5.0, len((W(10) + "asks: a b c").split()) * 0.30 + 2.2))
 
 if __name__ == "__main__":

@@ -27,10 +27,11 @@ describe("host on the Bedrock tab", () => {
     host.dispose();
   });
 
-  test("switchTab opens the Bedrock tab", () => {
-    document.body.innerHTML = '<button id="tab-review" aria-selected="true"></button><button id="tab-bedrock" aria-selected="false"></button>';
-    const host = createHost({}); const b = vi.fn(); $("tab-bedrock").addEventListener("click", b);
-    host.switchTab("bedrock"); expect(b).toHaveBeenCalledTimes(1); host.dispose();
+  test("switchTab opens the Bedrock tab through the shell command", () => {
+    const host = createHost({}); const selected = vi.fn(); window.addEventListener("paad:navigate", selected);
+    host.switchTab("bedrock");
+    expect(selected.mock.calls[0][0].detail).toEqual({ tab: "bedrock" });
+    window.removeEventListener("paad:navigate", selected); host.dispose();
   });
 });
 

@@ -34,21 +34,21 @@ ${link('wire__l-worker-llm', 'v', 'LLM')}${gateway(3, '/llm/google', 'wire__gw3'
 export const WIRING_CSS = `
 /* Before the demo: how it is wired. Surface, line and ink come from the shared tokens; type is 12px or more. */
 .wire{margin:0;background:var(--surface);color:var(--text-body);border-bottom:1px solid var(--border)}
-.wire>summary{cursor:pointer;padding:.55rem 1.25rem;font-size:.8rem;font-weight:600;color:var(--text);list-style-position:inside}
+.wire>summary{cursor:pointer;padding:.55rem 1.25rem;font-size:max(13px,.875rem);font-weight:600;color:var(--text);list-style-position:inside}
 .wire>summary:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
-.wire__body{max-height:55vh;overflow:auto;padding:.25rem 1.25rem 1rem}
-.wire__lede{margin:.25rem 0 .9rem;font-size:.8rem;line-height:1.5}
+.wire__body{padding:.25rem 1.25rem 1rem}
+.wire__lede{margin:.25rem 0 .9rem;font-size:max(13px,.875rem);line-height:1.5}
 .wire__scroll{overflow-x:auto;padding:4px 0 8px}
 .wire__grid{display:grid;grid-template-columns:minmax(80px,1fr) 44px minmax(170px,1.7fr) 44px minmax(150px,1.5fr) 44px minmax(170px,1.7fr) 44px minmax(140px,1.4fr) 44px minmax(110px,1.2fr);grid-template-rows:auto 30px auto 30px auto;align-items:center;min-width:960px}
 .wire__node{position:relative;display:flex;flex-direction:column;gap:2px;align-self:stretch;justify-content:center;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);text-align:center}
 .wire__node--gw{border-color:var(--status-warn)}
-.wire__name{color:var(--text);font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.02em}
-.wire__sub{color:var(--text-body);font-size:.75rem;line-height:1.45}
+.wire__name{color:var(--text);font-size:max(13px,.875rem);font-weight:600;text-transform:none;letter-spacing:0}
+.wire__sub{color:var(--text-body);font-size:max(13px,.8125rem);line-height:1.45}
 .wire__sub--mono,.wire__path{font-family:var(--font-mono)}
-.wire__note{color:var(--status-info);font-family:var(--font-mono);font-size:.75rem}
-.wire__kicker{display:block;color:var(--status-warn);font-size:.75rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
-.wire__path{color:var(--text);font-size:.75rem;white-space:nowrap}
-.wire__badge{position:absolute;top:-10px;left:-10px;display:grid;place-items:center;width:20px;height:20px;border:1px solid var(--status-warn);border-radius:50%;background:var(--surface);color:var(--status-warn);font-size:.75rem;font-weight:600}
+.wire__note{color:var(--status-info);font-family:var(--font-mono);font-size:max(13px,.8125rem)}
+.wire__kicker{display:block;color:var(--status-warn);font-size:max(13px,.8125rem);font-weight:600;letter-spacing:0;text-transform:none}
+.wire__path{color:var(--text);font-size:max(13px,.8125rem);white-space:nowrap}
+.wire__badge{position:absolute;top:-10px;left:-10px;display:grid;place-items:center;width:20px;height:20px;border:1px solid var(--status-warn);border-radius:50%;background:var(--surface);color:var(--status-warn);font-size:max(13px,.8125rem);font-weight:600}
 .wire__link{position:relative;align-self:stretch;color:var(--muted)}
 .wire__link::before,.wire__link::after{position:absolute;content:""}
 .wire__link--h::before{top:50%;right:5px;left:0;border-top:2px solid currentcolor}
@@ -56,7 +56,7 @@ export const WIRING_CSS = `
 .wire__link--h::after{top:50%;right:0;margin-top:-5px;border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:7px solid currentcolor}
 .wire__link--v::before{top:0;bottom:5px;left:50%;border-left:2px solid currentcolor}
 .wire__link--v::after{bottom:0;left:50%;margin-left:-5px;border-top:7px solid currentcolor;border-right:5px solid transparent;border-left:5px solid transparent}
-.wire__tag{position:absolute;color:var(--muted);font-size:10px;font-weight:600;letter-spacing:.06em;white-space:nowrap}
+.wire__tag{position:absolute;color:var(--muted);font-size:max(13px,.8125rem);font-weight:600;letter-spacing:0;white-space:nowrap}
 .wire__link--h .wire__tag{bottom:calc(50% + 6px);left:50%;transform:translateX(-50%)}
 .wire__link--v .wire__tag{top:50%;left:calc(50% - 8px);transform:translate(-100%,-50%)}
 .wire__browser{grid-column:1;grid-row:1}.wire__l-chat{grid-column:2;grid-row:1}.wire__main{grid-column:3;grid-row:1}.wire__l-a2a-in{grid-column:4;grid-row:1}
@@ -66,6 +66,6 @@ export const WIRING_CSS = `
 .wire__l-worker-llm{grid-column:7;grid-row:2}.wire__gw3{grid-column:7;grid-row:3}.wire__l-worker-model{grid-column:7;grid-row:4}.wire__model-worker{grid-column:7;grid-row:5}
 .wire__keys{display:flex;flex-direction:column;gap:4px;grid-column:9 / 12;grid-row:3 / 6;align-self:center;margin-left:12px;padding:10px 12px;border:1px dashed var(--border);border-radius:6px}
 .wire__hops{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:1.1rem 0 0;padding:0;list-style:none}
-.wire__hop{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid var(--border);border-top:3px solid var(--status-warn);border-radius:6px;background:var(--surface-2)}
+.wire__hop{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid var(--border);border-top:1px solid var(--status-warn);border-radius:6px;background:var(--surface-2)}
 .wire__hop-title{color:var(--text);font-size:.95rem}
 `;

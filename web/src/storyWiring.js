@@ -72,8 +72,8 @@ export function createHost({ win = window, doc = document, mode = () => 'mock', 
       click(q(INPUTS[step.tab || (q('#panel-bedrock:not([hidden])') ? 'bedrock' : q('#panel-aws:not([hidden])') ? 'aws' : 'review')].send));
     },
     switchTab(tab) {
-      const el = q(`#tab-${tab}`);
-      if (el && el.getAttribute('aria-selected') !== 'true') el.click();
+      // The shell owns collapsed and desktop navigation. Never click a nav link that may be display:none.
+      win.dispatchEvent(new win.CustomEvent('paad:navigate', { detail: { tab } }));
     },
     assetUrl: () => null,   // no screenshot ships; a slide is text-only
     dispose() { win.removeEventListener('paad:run-start', onStart); win.removeEventListener('paad:run-end', onEnd); win.removeEventListener('paad:reset', onReset); timers.forEach(clearTimeout); timers.clear(); waiters.clear(); watchers.clear(); },

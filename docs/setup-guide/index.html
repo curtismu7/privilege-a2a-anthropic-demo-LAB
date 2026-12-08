@@ -38,7 +38,7 @@
           </span>
         </div>
 <h1>Setting up PingOne Privilege for this lab</h1>
-<p>This is for someone who has the lab and has never used PingOne Privilege. Mock mode and the Demo | Story walk-through need <strong>none of this</strong>. You only need it to run the lab in <strong>Real</strong> mode, where model calls, agent-to-agent hops and tool calls go through a Privilege gateway you control.</p>
+<p>This is for someone who has the lab and has never used PingOne Privilege. Mock mode and the Demo | Story walk-through need <strong>none of this</strong>. You only need it to run the lab in <strong>Real</strong> mode, where model calls, agent-to-agent hops and tool calls go through an AI Gateway you control.</p>
 <p>What is verified and what is not: the steps below are the order that worked end to end on one Privilege tenant. The console menus and field names change between releases, so where this guide names a screen, treat it as a pointer, not a promise. Anything marked <strong>UNVERIFIED</strong> is something we have not exercised ourselves.</p>
 <h2 id="pick-your-path-first"><a class="hl" href="#pick-your-path-first" aria-label="Link to this section">#</a>Pick your path first</h2>
 <div class="table-wrap"><table>
@@ -72,7 +72,7 @@
 </tbody></table></div>
 <p>If you are unsure, start with Path A. You can add Path B later; the keys you made carry over.</p>
 <h2 id="what-you-are-building"><a class="hl" href="#what-you-are-building" aria-label="Link to this section">#</a>What you are building</h2>
-<pre><code class="language-text">browser ──▶ main agent ──A2A──▶ Privilege gateway ──▶ worker agent ──MCP──▶ Privilege gateway ──▶ MCP tool server
+<pre><code class="language-text">browser ──▶ main agent ──A2A──▶ AI Gateway ──▶ worker agent ──MCP──▶ AI Gateway ──▶ MCP tool server
                 │                                         │
                 └─ model call ─▶ gateway ─▶ provider       └─ model call ─▶ gateway ─▶ provider
 </code></pre>
