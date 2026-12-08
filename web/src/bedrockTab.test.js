@@ -21,7 +21,7 @@ function sseFetch({ hold = false } = {}) {
     if (!parsed.ok) return { ok: false, status: 400, body: null, json: async () => ({ error: parsed.error }) };
     const r = simulateBedrock(parsed.input);
     const frames = r.events.map((e, i) => `event: trace\ndata: ${JSON.stringify({ ...e, at: `${i}.0s` })}\n\n`);
-    frames.push(r.answer !== undefined ? `event: token\ndata: ${JSON.stringify({ text: r.answer })}\n\nevent: done\ndata: {}\n\n` : `event: error\ndata: ${JSON.stringify({ error: r.error, ...(r.outcome === "blocked" ? { blocked: true } : {}) })}\n\n`);
+    frames.push(r.answer !== undefined ? `event: token\ndata: ${JSON.stringify({ text: r.answer })}\n\nevent: done\ndata: {}\n\n` : `event: error\ndata: ${JSON.stringify({ error: r.error, outcome: r.outcome, ...(r.outcome === "blocked" ? { blocked: true } : {}) })}\n\n`);
     const enc = new TextEncoder();
     let i = 0;
     return {
@@ -41,7 +41,7 @@ async function settle() { for (let k = 0; k < 20; k += 1) await flush(); }
 beforeEach(() => {
   events.length = 0;
   window.history.replaceState(null, "", "/");
-  document.body.innerHTML = `<nav>${["review", "aws", "bedrock", "about"].map((id) => `<a data-testid="nav-${id}" href="#${id}">${id}</a>`).join("")}</nav><main id="panel-review" role="tabpanel"><p id="review-trace"></p></main><section id="panel-aws" role="tabpanel" hidden></section>${BEDROCK_PANEL_HTML}<section id="panel-about" hidden></section>`;
+  document.body.innerHTML = `<nav>${["review", "aws", "bedrock", "about"].map((id) => `<a data-testid="nav-${id}" href="#${id}">${id}</a>`).join("")}</nav><p id="run-verdict"></p><main id="panel-review" role="tabpanel"><p id="review-trace"></p></main><section id="panel-aws" role="tabpanel" hidden></section>${BEDROCK_PANEL_HTML}<section id="panel-about" hidden></section>`;
   document.querySelectorAll("[data-testid^=nav-]").forEach((el) => el.addEventListener("click", (event) => { event.preventDefault(); window.dispatchEvent(new CustomEvent("paad:navigate", { detail: { tab: el.dataset.testid.slice(4) } })); }));
   window.addEventListener("paad:tab", (event) => document.querySelectorAll("[data-testid^=nav-]").forEach((el) => { if (el.dataset.testid === `nav-${event.detail.tab}`) el.setAttribute("aria-current", "page"); else el.removeAttribute("aria-current"); }));
   for (const t of ["paad:run-start", "paad:run-end", "paad:run-done"]) window.addEventListener(t, record);
@@ -79,7 +79,7 @@ describe("ShellBar-owned navigation over four panels", () => {
 });
 
 describe("the Bedrock tab's script", () => {
-  const start = (fetchStub) => { vi.stubGlobal("fetch", fetchStub); run(REEL_DATA_SCRIPT); run(REEL_SCRIPT); run(BEDROCK_DATA_SCRIPT); run(BEDROCK_TAB_SCRIPT); };
+  const start = (fetchStub) => { vi.stubGlobal("fetch", fetchStub); vi.stubGlobal("verdict", (text, tone) => { $("run-verdict").textContent = text; $("run-verdict").dataset.tone = tone; }); run(REEL_DATA_SCRIPT); run(REEL_SCRIPT); run(BEDROCK_DATA_SCRIPT); run(BEDROCK_TAB_SCRIPT); };
   const node = (id) => [$(`bedrock-n-${id}`).dataset.state, $(`bedrock-s-${id}`).textContent];
   const frames = () => [...document.querySelectorAll("#bedrock-reel .reel__title")].map((e) => e.textContent);
 
@@ -94,7 +94,9 @@ describe("the Bedrock tab's script", () => {
     expect($("bedrock-answer").className).toBe("aws__answer is-error");
     expect($("bedrock-answer").textContent).toMatch(/^HTTP 502 · \{"error":"upstream_unreachable"\}/);
     expect(events.map((e) => e[0])).toEqual(["paad:run-start", "paad:run-end", "paad:run-done"]);
-    expect(events[1][1]).toEqual({ ok: false });
+    expect(events[1][1]).toEqual({ ok: true });
+    expect($("run-verdict").textContent).toBe("Run complete. Read the refusal and its evidence.");
+    expect($("run-verdict").dataset.tone).toBe("deny");
   });
 
   test("blocked runs carry is-blocked; the guardrail node says why; an answered run is plain", async () => {

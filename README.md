@@ -94,7 +94,7 @@ The second tab shows one agent reaching another that runs in AWS, and who is acc
 custodian ──owns──▶ main agent ──A2A message/send (main key)──▶ AI Gateway ──▶ AWS agent (Bedrock AgentCore)
 ```
 
-This app never talks to AWS. It calls a AI Gateway route (a Remote Agent app that fronts the runtime) with the main
+This app never talks to AWS. It calls an AI Gateway route (a Remote Agent app that fronts the runtime) with the main
 agent's own key, so the gateway checks the key, the `a2a` scope and the remote-agent grant (which follows the custodian), then
 forwards to the runtime with its own credential. The tab lights up each step from the run's trace and shows what was sent
 (key masked) and what came back. A refusal (HTTP 400, 401, 403, 429) is shown as refused at the gateway; this app sees only the
@@ -127,17 +127,17 @@ On the AWS tab:
 ## The shell bar (shared top menu)
 
 The page stays a server-rendered TypeScript document (`src/main-agent/ui.ts`). A small React + Vite island draws the shared `ShellBar`:
-brand, the Review / AWS / Bedrock navigation, Mock | Real, Demo | Story, Start over, Shelf, and the one View menu for theme and text size.
+brand, the Review / AWS / Bedrock navigation, Mock | Real, Demo | Story, Reset, Shelf, and the one View menu for theme and text size.
 
 - `web/src/top-menu/` is the whole `shared/top-menu/` directory of AI-DEMO-Standalone (rule 22), vendored byte for byte and pinned by
-  `top-menu.sha256`. Never edit it here: change the canonical copy, re-copy every file, and run `npm run pin:top-menu`; `test/topMenuPin.test.ts`
+  `top-menu.sha256`. Never edit it here: change the canonical copy, re-copy every file, and run `(cd web/src/top-menu && shasum -a 256 TopMenu.jsx ShellBar.jsx top-menu.css ReleaseNotes.jsx pageScroll.js > top-menu.sha256)`; `test/topMenuPin.test.ts`
   proves the complete file list. `standalone-ui.css`, `mode-modal/`, `story/`, and `run-observability/` follow their own pin commands.
 - `web/src/Shell.jsx` reads the mode from `GET /api/info` (`source`) and switches with `POST /api/mode`; a 409 (Real not
-  configured) keeps the old value. The setup-guide link is in the locked Real tooltip and mode-error note, not a separate bar control.
+  configured) keeps the old value. The locked Real tooltip stays plain text; the adjacent **How to set up Real** link opens the setup guide, and a failed switch also offers that link in its mode-error note.
   View keeps `paad.theme` and text size keeps `pa2a.font` (`html { font-size: var(--fs, 16px) }`). Shelf comes from `GET /api/shelf`.
   Help opens the About view, which holds the moved wiring, prompt-proof, and AWS/Bedrock teaching text.
 - The island talks to the page script through window events: `paad:mode`, `paad:reset`, and its tab navigation; the page still announces `paad:run-start`, `paad:run-end`, and `paad:run-done` for Story and evidence updates. The chat code reads the
-  mode through `window.__uiMode()`, and Reset runs the page's `resetAll`.
+  mode through `window.__uiMode()`, and **Reset** runs the page's `resetAll`.
 - `npm run build:web` builds `web/` into `dist/web`; the main agent serves it at `/web/assets/`. `npm run main` and `npm run dev`
   build it first. The Dockerfile and CI build it as part of `npm run build`.
 

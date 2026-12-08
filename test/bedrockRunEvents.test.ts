@@ -12,13 +12,20 @@ async function outcome(body: string): Promise<boolean | undefined> {
     AbortController, TextDecoder,
   });
   dom.window.eval(`${BEDROCK_DATA_SCRIPT}${BEDROCK_TAB_SCRIPT}`);
+  dom.window.eval("function verdict(text,tone){var v=document.getElementById('run-verdict');v.textContent=text;v.dataset.tone=tone||'info'}");
   let ended: boolean | undefined;
   dom.window.addEventListener('paad:run-end', event => { ended = (event as CustomEvent<{ ok: boolean }>).detail.ok; });
   (dom.window.document.querySelector('#bedrock-sc-own') as HTMLButtonElement).click();
   await new Promise(resolve => setTimeout(resolve, 25));
   const answer = dom.window.document.querySelector('#bedrock-answer')!.textContent;
+  const verdict = dom.window.document.querySelector('#run-verdict')!.textContent;
+  const tone = (dom.window.document.querySelector('#run-verdict') as HTMLElement).dataset.tone;
   dom.window.close();
   assert.ok(answer, 'the simulated run displays its result');
+  if (body.includes('outcome')) {
+    assert.equal(verdict, 'Run complete. Read the refusal and its evidence.');
+    assert.equal(tone, 'deny');
+  }
   return ended;
 }
 
@@ -27,5 +34,6 @@ test('Bedrock stream errors and empty answers are failed runs; guardrail blocks 
   assert.equal(await outcome('event: done\ndata: {}\n\n'), false);
   assert.equal(await outcome('event: error\ndata: {"error":"Blocked by the configured guardrail","blocked":true}\n\n'), true);
   assert.equal(await outcome('event: error\ndata: {"error":"HTTP 502 simulated refusal","outcome":"refused"}\n\n'), true);
+  assert.equal(await outcome('event: error\ndata: {"error":"Blocked by the configured guardrail","outcome":"blocked"}\n\n'), true);
   assert.equal(await outcome('event: token\ndata: {"text":"Answer"}\n\nevent: done\ndata: {}\n\n'), true);
 });

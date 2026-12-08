@@ -197,7 +197,7 @@ async function run(text){
   /* Keep the keyboard user's place: busy() disables the button they pressed, so focus goes back to it (or to the question box) when the run ends. */
   var back=document.activeElement;if(!back||!$('panel-bedrock').contains(back))back=null;
   var ctl=new AbortController();inflight=ctl;busy(true);
-  var started=false,failed=false;
+  var started=false,failed=false,refused=false;
   window.dispatchEvent(new CustomEvent('paad:run-start'));
   clearView();setState('main','working','sending');
   try{
@@ -217,7 +217,7 @@ async function run(text){
           var p=JSON.parse(data);
           if(ev==='trace')onTrace(p);
           else if(ev==='token'){answer.textContent+=String(p.text||'')}
-          else if(ev==='error'){failed=!p.blocked&&p.outcome!=='refused';answer.className='aws__answer '+(p.blocked?'is-blocked':'is-error');answer.textContent=String(p.error||'')}
+          else if(ev==='error'){failed=!p.blocked&&p.outcome!=='refused'&&p.outcome!=='blocked';if(!failed)refused=true;answer.className='aws__answer '+(p.blocked||p.outcome==='blocked'?'is-blocked':'is-error');answer.textContent=String(p.error||'')}
         }
         cut=buf.indexOf('\n\n');
       }
@@ -227,7 +227,7 @@ async function run(text){
     failed=true;
     if(!ctl.signal.aborted){answer.className='aws__answer is-error';answer.textContent='Request failed: '+err.message;setState('main','error','stopped')}
   }finally{
-    if(inflight===ctl){inflight=null;busy(false);var to=back&&document.contains(back)&&!back.disabled?back:input;try{to.focus({preventScroll:true})}catch(e){}}
+    if(inflight===ctl){inflight=null;busy(false);var to=back&&document.contains(back)&&!back.disabled?back:input;try{to.focus({preventScroll:true})}catch(e){}if(!ctl.signal.aborted&&typeof verdict==='function')verdict(failed?'Run stopped. See the error above.':refused?'Run complete. Read the refusal and its evidence.':'Run complete. Read the response and its evidence.',failed||refused?'deny':'ok')}
     window.dispatchEvent(new CustomEvent('paad:run-end',{detail:{ok:!failed}}));
     if(started&&!ctl.signal.aborted)window.dispatchEvent(new CustomEvent('paad:run-done'));
   }

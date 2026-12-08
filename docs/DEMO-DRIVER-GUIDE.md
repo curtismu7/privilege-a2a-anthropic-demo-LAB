@@ -100,8 +100,8 @@ the README section of the same name); in Mock both turns are simulated and say s
 
 ## Finding the controls
 
-- **Mode:** the shell's neutral Mock | Real control. Use the locked Real tooltip's setup-guide link when Real is unavailable; a failed switch also offers that link in its note.
-- **Theme and text size:** the shell's single View menu. **Start over** clears the chat, trace, and completed conversation.
+- **Mode:** the shell's neutral Mock | Real control. When Real is unavailable, its plain-text tooltip explains why and the adjacent **How to set up Real** link opens the setup guide; a failed switch also offers that link in its note.
+- **Theme and text size:** the shell's single View menu. **Reset** clears the chat, trace, evidence dialog, and completed conversation.
 - **Teaching:** Help opens the About view with the wiring diagram, prompt-proof details, and the AWS/Bedrock reading guides. The AWS page keeps only short scenario prompts and its runnable controls.
 - **Story:** Demo | Story opens the guided walk. **Play for me** waits for a viewer to start it, acts only on the scripted buttons, and does not resume after a reload.
 

@@ -19,12 +19,12 @@ export class StoryBoundary extends React.Component {
 export const THEME_KEY = "paad.theme";
 export const FONT_KEY = "pa2a.font";
 export const SETUP_URL = "/setup/";
-export const REAL_HINT = `Real needs a model provider: set ANTHROPIC_API_KEY (or a Groq/llama.cpp config) and restart. Mock works offline. How to set up Real: ${SETUP_URL}`;
+export const REAL_HINT = "Real needs a model provider: set ANTHROPIC_API_KEY (or a Groq/llama.cpp config) and restart. Mock works offline.";
 export const MODE_LINES = {
   mock: "Simulated on this machine: the agents, A2A handoff, MCP hop, AWS and Bedrock calls. No model call and nothing leaves this machine.",
   real: "REAL: model calls use the configured provider. Routed calls use your configured AI Gateway; direct-provider configurations do not. A2A hops use their configured routes, either local /a2a or through the AI Gateway. Injection uses the configured AI Gateway route and injection keys.",
 };
-const withSetupGuide = (line) => <>{line} <a href={SETUP_URL} data-testid="setup-link">How to set up Real</a>.</>;
+const withSetupGuide = (line) => <>{line} <a href={SETUP_URL} data-testid="setup-guide-link">How to set up Real</a>.</>;
 const MODAL_LINES = { mock: withSetupGuide(MODE_LINES.mock), real: withSetupGuide(MODE_LINES.real) };
 const FONT_STEPS = ["S", "M", "L"];
 const THEMES = ["auto", "light", "dark"];
@@ -55,7 +55,7 @@ export default function Shell() {
   const [shelfUrl, setShelfUrl] = useState(null);
   const [theme, setTheme] = useState(() => (THEMES.includes(readStore(THEME_KEY)) ? readStore(THEME_KEY) : "auto"));
   const [fontStep, setFontStep] = useState(() => (FONT_STEPS.includes(readStore(FONT_KEY)) ? readStore(FONT_KEY) : "M"));
-  const [modeError, setModeError] = useState("");
+  const [modeNote, setModeNote] = useState(null);
   const [modeKnown, setModeKnown] = useState(false);
   const [currentTab, setCurrentTab] = useState(() => ["aws", "bedrock", "about"].includes(window.location.hash.slice(1)) ? window.location.hash.slice(1) : "review");
   const [returnTo, setReturnTo] = useState(initialReturn);
@@ -68,7 +68,7 @@ export default function Shell() {
       if (!live) return;
       const current = (info.source || info.mode) === "real" ? "real" : "mock";
       setMode(current); setRealAvailable(info.realAvailable !== false); announceMode(current); setModeKnown(true);
-    }).catch(() => { if (live) { setRealAvailable(false); setModeKnown(true); announceMode("mock"); } });
+    }).catch(() => { if (live) setModeKnown(true); /* An unknown read cannot prove that Real is unavailable or announce a false Mock mode. */ });
     return () => { live = false; };
   }, []);
   useEffect(() => {
@@ -87,12 +87,16 @@ export default function Shell() {
     try {
       const res = await fetch("/api/mode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source: next }) });
       const body = await res.json().catch(() => ({}));
-      if (res.ok) { const current = body.mode === "real" ? "real" : "mock"; setModeError(""); setMode(current); announceMode(current); return; }
+      if (res.ok) { const current = body.mode === "real" ? "real" : "mock"; setModeNote(null); setMode(current); announceMode(current); return; }
       if (res.status === 409) setRealAvailable(false);
-      const message = body.message || body.error || REAL_HINT;
-      setModeError(message);
+      const message = body.message || body.error || (res.status === 409 ? REAL_HINT : `The mode was not changed (HTTP ${res.status}).`);
+      setModeNote({ message, setup: res.status === 409 });
+      window.dispatchEvent(new CustomEvent("paad:mode-error", { detail: { message, setupUrl: res.status === 409 ? SETUP_URL : undefined } }));
+    } catch (error) {
+      const message = `Could not switch mode: ${error.message}`;
+      setModeNote({ message, setup: false });
       window.dispatchEvent(new CustomEvent("paad:mode-error", { detail: { message } }));
-    } catch (error) { const message = `Could not switch mode: ${error.message}`; setModeError(message); window.dispatchEvent(new CustomEvent("paad:mode-error", { detail: { message } })); }
+    }
   }, []);
   const selectTab = useCallback((tab) => {
     setCurrentTab(tab);
@@ -109,6 +113,10 @@ export default function Shell() {
       brand={{ mark: "A2A", name: "Privilege A2A", href: "#review" }}
       nav={{ items: NAV, current: currentTab, onSelect: selectTab }}
       mode={{ value: mode, onChange: changeMode, realAvailable, realHint: REAL_HINT, realHintAlways: realAvailable === false }}
+      extra={realAvailable === false ? {
+        node: <a className="tbtn" href={SETUP_URL} data-testid="setup-link"><span className="tbtn__label">How to set up Real</span></a>,
+        sheet: <a className="tbtn" href={SETUP_URL} data-testid="sheet-setup-link">How to set up Real</a>,
+      } : null}
       demoStory={{ value: storyView[0], onChange: storyView[1] }}
       onReset={() => window.dispatchEvent(new CustomEvent("paad:reset"))}
       help={{ onClick: () => selectTab("about") }}
@@ -117,7 +125,7 @@ export default function Shell() {
       shelfUrl={shelfUrl || undefined}
       returnTo={returnTo || undefined}
     />
-    {modeError && <span className="shell-note" data-testid="mode-note" role="alert">{modeError}</span>}
+    {modeNote && <span className="shell-note" data-testid="mode-note" role="alert">{modeNote.setup ? withSetupGuide(modeNote.message) : modeNote.message}</span>}
     <ModeModal mode={modeKnown ? mode : null} storageKey="a2a-anthropic-mode" lines={MODAL_LINES} suppress={storyOn} />
     {storyOn ? <StoryBoundary onExit={leaveStory}><Suspense fallback={null}><StoryRoot mode={mode} ready={modeKnown} onExit={leaveStory} prefix={STORY_PREFIX} /></Suspense></StoryBoundary> : null}
   </>;

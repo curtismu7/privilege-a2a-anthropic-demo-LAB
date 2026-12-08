@@ -100,12 +100,17 @@ test('the intentional 401 refusal stays red but is a completed run for Story', a
     ? new Response(refused, { status: 200 })
     : new Response(JSON.stringify({ awsAgent: { simulated: true } })));
   const host = createHost({ win: dom.window, doc: dom.window.document, settleMs: 0 });
+  // The served page defines this in ui.ts; the shared script owns no fallback.
+  dom.window.eval("function verdict(text,tone){var v=document.getElementById('run-verdict');v.textContent=text;v.dataset.tone=tone||'info'}");
   const marker = host.mark();
   let ended: boolean | undefined;
   dom.window.addEventListener('paad:run-end', event => { ended = (event as CustomEvent<{ ok: boolean }>).detail.ok; });
   (dom.window.document.querySelector('#aws-refuse') as HTMLButtonElement).click();
   assert.deepEqual(await host.waitForRun(marker, 1000), { ok: true });
+  await wait();
   assert.equal(ended, true);
+  assert.equal(dom.window.document.querySelector('#run-verdict')!.textContent, 'Run complete. Read the refusal and its evidence.');
+  assert.equal((dom.window.document.querySelector('#run-verdict') as HTMLElement).dataset.tone, 'deny');
   assert.match(dom.window.document.querySelector('#aws-answer')!.textContent ?? '', /^HTTP 401/);
   assert.match(dom.window.document.querySelector('#aws-answer')!.className, /is-error/);
   assert.equal((dom.window.document.querySelector('#aws-n-aws') as HTMLElement).dataset.state, 'error');

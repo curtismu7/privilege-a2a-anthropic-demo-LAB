@@ -248,7 +248,7 @@ async function run(text,refusal){
     if(!answer.textContent.trim()){failed=true;answer.className='aws__answer is-error';answer.textContent='The run ended without an answer.'}
   }catch(err){
     failed=true;if(!ctl.signal.aborted){answer.className='aws__answer is-error';answer.textContent='Request failed: '+err.message;setState('main','error','stopped')}
-  }finally{if(inflight===ctl){inflight=null;busy(false);if(!ctl.signal.aborted)input.focus()}window.dispatchEvent(new CustomEvent('paad:run-end',{detail:{ok:!failed&&!ctl.signal.aborted}}));if(started&&!ctl.signal.aborted)window.dispatchEvent(new CustomEvent('paad:run-done'))}
+  }finally{if(inflight===ctl){inflight=null;busy(false);if(!ctl.signal.aborted){input.focus();if(typeof verdict==='function')verdict(failed?'Run stopped. See the error above.':refused?'Run complete. Read the refusal and its evidence.':'Run complete. Read the response and its evidence.',failed||refused?'deny':'ok')}}window.dispatchEvent(new CustomEvent('paad:run-end',{detail:{ok:!failed&&!ctl.signal.aborted}}));if(started&&!ctl.signal.aborted)window.dispatchEvent(new CustomEvent('paad:run-done'))}
 }
 /* One request at a time: Send and the suggested questions are off while a run is in flight, and run() refuses on its own. */
 function busy(on){send.disabled=on;document.querySelectorAll('.aws__prompts button').forEach(function(b){b.disabled=on});refuse.disabled=on}

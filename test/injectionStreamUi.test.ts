@@ -253,8 +253,8 @@ test('blocked, leaked and model-refused outcomes stay completed runs', async () 
       ? new Response(`event: injection-turn\ndata: ${turn}\n\nevent: done\ndata: {}\n\n`, { status: 200 }) : config(url));
     (dom.window.document.querySelector('#inj-run') as HTMLButtonElement).click();
     await wait();
-    assert.equal(dom.window.document.querySelector('#run-verdict')!.textContent, 'Run complete. Read the response and its evidence.');
-    assert.equal((dom.window.document.querySelector('#run-verdict') as HTMLElement).dataset.tone, 'ok');
+    assert.equal(dom.window.document.querySelector('#run-verdict')!.textContent, 'Run complete. Read the result and its evidence.');
+    assert.equal((dom.window.document.querySelector('#run-verdict') as HTMLElement).dataset.tone, 'deny');
     dom.window.close();
   }
 });

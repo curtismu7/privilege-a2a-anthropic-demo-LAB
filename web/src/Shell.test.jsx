@@ -39,7 +39,7 @@ beforeEach(() => {
   modeEvents.length = 0;
   window.addEventListener("paad:mode", onMode);
 });
-afterEach(() => { cleanup(); window.removeEventListener("paad:mode", onMode); });
+afterEach(() => { cleanup(); window.sessionStorage.clear(); window.removeEventListener("paad:mode", onMode); });
 
 describe("mode, mode modal and shared View controls", () => {
   it("shows the server's current mode and tells the page script", async () => {
@@ -48,6 +48,20 @@ describe("mode, mode modal and shared View controls", () => {
     await waitFor(() => expect(screen.getByTestId("mode-real").getAttribute("aria-pressed")).toBe("true"));
     expect(modeEvents).toEqual(["real"]);
     expect(screen.getByTestId("mode-seg")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId("setup-link")).toBeNull());
+  });
+
+  it("does not misreport Real as unavailable when the initial mode read fails", async () => {
+    globalThis.fetch = vi.fn(async (url) => {
+      if (url === "/api/info") throw new Error("temporary read failure");
+      return json(404, {});
+    });
+    render(<Shell />);
+    await screen.findByTestId("shell-bar");
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith("/api/info", expect.anything()));
+    expect(screen.getByTestId("mode-real").getAttribute("aria-disabled")).not.toBe("true");
+    expect(screen.getByTestId("mode-real").title).not.toBe(REAL_HINT);
+    expect(modeEvents).toEqual([]);
   });
 
   it("switches both ways through POST /api/mode with exactly {source}", async () => {
@@ -75,16 +89,18 @@ describe("mode, mode modal and shared View controls", () => {
     const real = screen.getByTestId("mode-real");
     await waitFor(() => expect(real.getAttribute("aria-disabled")).toBe("true"));
     expect(real.title).toBe(REAL_HINT);
-    expect(real.title).toContain(SETUP_URL);
+    expect(real.querySelector("a")).toBeNull();
+    expect(screen.getByTestId("setup-link").getAttribute("href")).toBe(SETUP_URL);
     const dialog = await screen.findByTestId("mode-modal");
     expect(dialog.textContent).toContain("nothing leaves this machine");
-    expect(REAL_HINT).toContain("/setup/");
-    const setup = within(dialog).getByTestId("setup-link");
+    expect(REAL_HINT).not.toContain("/setup/");
+    const setup = within(dialog).getByTestId("setup-guide-link");
     expect(setup.getAttribute("href")).toBe(SETUP_URL);
     expect(setup.textContent).toContain("How to set up Real");
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByTestId("mode-modal")).toBeNull();
-    expect(screen.queryByTestId("setup-link")).toBeNull();
+    expect(screen.getByTestId("setup-link").getAttribute("href")).toBe(SETUP_URL);
+    expect(screen.queryByTestId("setup-guide-link")).toBeNull();
   });
 
   it("keeps a return link announced before hydration, and renders no link without one", async () => {
@@ -116,7 +132,9 @@ describe("mode, mode modal and shared View controls", () => {
     render(<Shell />);
     await waitFor(() => expect(modeEvents).toEqual(["mock"]));
     fireEvent.click(screen.getByTestId("mode-real"));
-    expect((await screen.findByTestId("mode-note")).textContent).toBe("Real needs a model provider. Mock works offline.");
+    const note = await screen.findByTestId("mode-note");
+    expect(note.textContent).toBe("Real needs a model provider. Mock works offline. How to set up Real.");
+    expect(within(note).getByTestId("setup-guide-link").getAttribute("href")).toBe(SETUP_URL);
     expect(screen.getByTestId("mode-mock").getAttribute("aria-pressed")).toBe("true");
     expect(modeEvents).toEqual(["mock"]);
     await waitFor(() => expect(screen.getByTestId("mode-real").getAttribute("aria-disabled")).toBe("true"));
@@ -124,7 +142,20 @@ describe("mode, mode modal and shared View controls", () => {
     serve({ modeAnswer: () => json(409, {}) }); render(<Shell />);
     await waitFor(() => expect(modeEvents).toEqual(["mock"]));
     fireEvent.click(screen.getByTestId("mode-real"));
-    expect((await screen.findByTestId("mode-note")).textContent).toBe(REAL_HINT);
+    const fallbackNote = await screen.findByTestId("mode-note");
+    expect(fallbackNote.textContent).toBe(`${REAL_HINT} How to set up Real.`);
+    const guide = within(fallbackNote).getByTestId("setup-guide-link");
+    expect(guide.getAttribute("href")).toBe(SETUP_URL);
+    expect(guide.textContent).toBe("How to set up Real");
+    cleanup();
+    serve({ info: { source: "real", realAvailable: true }, modeAnswer: () => json(502, "<html>Bad gateway</html>") });
+    render(<Shell />);
+    await waitFor(() => expect(modeEvents).toEqual(["mock", "mock", "real"]));
+    fireEvent.click(screen.getByTestId("mode-mock"));
+    expect((await screen.findByTestId("mode-note")).textContent).toBe("The mode was not changed (HTTP 502).");
+    expect(screen.getByTestId("mode-real").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("mode-real").getAttribute("aria-disabled")).not.toBe("true");
+    expect(modeEvents).toEqual(["mock", "mock", "real"]);
     cleanup();
     serve({ modeAnswer: () => { throw new Error("connection refused"); } }); render(<Shell />);
     fireEvent.click(screen.getByTestId("mode-real"));
@@ -138,7 +169,7 @@ describe("mode, mode modal and shared View controls", () => {
     const dialog = await screen.findByTestId("mode-modal");
     expect(dialog.textContent).not.toMatch(/owner's|every|always/i);
     expect(dialog.textContent).toMatch(/configured provider|configured AI Gateway/);
-    expect(within(dialog).getByTestId("setup-link").textContent).toMatch(/set up Real/i);
+    expect(within(dialog).getByTestId("setup-guide-link").textContent).toMatch(/set up Real/i);
   });
 
   it("does not claim local A2A hops are gateway-routed in a direct-provider setup", async () => {

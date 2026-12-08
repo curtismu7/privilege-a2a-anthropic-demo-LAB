@@ -53,8 +53,8 @@ test('a provider refusal reported in its trace stays red but is a completed run 
   assert.deepEqual(await host.waitForRun(marker, 1000), { ok: true });
   assert.equal(ended, true);
   const verdict = dom.window.document.querySelector('#run-verdict') as HTMLElement;
-  assert.equal(verdict.textContent, 'Run complete. Read the response and its evidence.');
-  assert.equal(verdict.dataset.tone, 'ok');
+  assert.equal(verdict.textContent, 'Run complete. Read the refusal and its evidence.');
+  assert.equal(verdict.dataset.tone, 'deny');
   assert.equal(dom.window.document.querySelector('#messages .message.error')!.textContent, 'The gateway blocked the tool result.');
   host.dispose();
   dom.window.close();
@@ -87,7 +87,8 @@ test('a structured terminal policy block is a completed run, not an unclassified
   dom.window.document.querySelector('#form')!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
   await wait();
   assert.equal(ended, true);
-  assert.equal(dom.window.document.querySelector('#run-verdict')!.textContent, 'Run complete. Read the response and its evidence.');
+  assert.equal(dom.window.document.querySelector('#run-verdict')!.textContent, 'Run complete. Read the refusal and its evidence.');
+  assert.equal((dom.window.document.querySelector('#run-verdict') as HTMLElement).dataset.tone, 'deny');
   dom.window.close();
 });
 
@@ -101,7 +102,8 @@ test('a Real relayed MCP policy block completes its later answer without obs', a
   dom.window.document.querySelector('#form')!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
   await wait();
   assert.equal(ended, true);
-  assert.equal(dom.window.document.querySelector('#run-verdict')!.textContent, 'Run complete. Read the response and its evidence.');
+  assert.equal(dom.window.document.querySelector('#run-verdict')!.textContent, 'Run complete. Read the refusal and its evidence.');
+  assert.equal((dom.window.document.querySelector('#run-verdict') as HTMLElement).dataset.tone, 'deny');
   dom.window.close();
 });
 

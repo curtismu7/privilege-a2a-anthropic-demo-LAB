@@ -299,7 +299,7 @@ def main():
             if clip["first"] is None: clip["first"] = time.monotonic() - clock0
             page.evaluate("o => window.__cm.slide(o)", payload)
             snap(name)
-            total_ms = int(_hold_slide(page, payload) * 1000 * (0.04 if REHEARSE else 1))   # the shared formula (owner rule 2026-11-22: no slide is held longer than 10 s)
+            total_ms = int(_hold_slide(page, payload) * 1000 * (0.04 if REHEARSE else 1))   # the shared formula (slide hold capped at 15 s since 2026-11-30)
             pre_ms = min(6000, int(total_ms * 0.45))
             page.wait_for_timeout(pre_ms)
             # Scroll a card taller than the viewport so the verdict line is not cut off in a silent recording.
