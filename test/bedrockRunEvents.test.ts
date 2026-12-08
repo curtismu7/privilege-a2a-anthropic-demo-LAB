@@ -37,3 +37,26 @@ test('Bedrock stream errors and empty answers are failed runs; guardrail blocks 
   assert.equal(await outcome('event: error\ndata: {"error":"Blocked by the configured guardrail","outcome":"blocked"}\n\n'), true);
   assert.equal(await outcome('event: token\ndata: {"text":"Answer"}\n\nevent: done\ndata: {}\n\n'), true);
 });
+
+test('Bedrock Reset aborts a request without reporting success or a completion', async () => {
+  const dom = new JSDOM(renderPage(), { url: 'http://127.0.0.1/', runScripts: 'outside-only' });
+  let reject!: (error: Error) => void;
+  Object.assign(dom.window, {
+    fetch: () => new Promise((_, no) => { reject = no; }),
+    AbortController, TextDecoder,
+  });
+  dom.window.eval(`${BEDROCK_DATA_SCRIPT}${BEDROCK_TAB_SCRIPT}`);
+  dom.window.eval("function verdict(text,tone){var v=document.getElementById('run-verdict');v.textContent=text;v.dataset.tone=tone||'info'}");
+  const events: { name: string; ok?: boolean }[] = [];
+  for (const name of ['paad:run-start', 'paad:run-end', 'paad:run-done']) {
+    dom.window.addEventListener(name, event => { events.push({ name, ok: (event as CustomEvent<{ ok: boolean }>).detail?.ok }); });
+  }
+  (dom.window.document.querySelector('#bedrock-sc-own') as HTMLButtonElement).click();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  dom.window.dispatchEvent(new dom.window.Event('paad:reset'));
+  reject(new Error('aborted'));
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(events, [{ name: 'paad:run-start', ok: undefined }, { name: 'paad:run-end', ok: false }]);
+  assert.equal(dom.window.document.querySelector('#run-verdict')!.textContent, 'Ready for a question.');
+  dom.window.close();
+});

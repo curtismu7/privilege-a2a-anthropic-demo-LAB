@@ -83,6 +83,17 @@ describe("mode, mode modal and shared View controls", () => {
     expect(modeEvents).toEqual(["real", "mock", "real"]);
   });
 
+  it("phone menu can switch mode through the same server flow", async () => {
+    const calls = serve();
+    render(<Shell />);
+    await waitFor(() => expect(modeEvents).toEqual(["mock"]));
+    fireEvent.click(screen.getByTestId("menu-button"));
+    fireEvent.click(screen.getByTestId("sheet-mode-real"));
+    await waitFor(() => expect(modeEvents).toEqual(["mock", "real"]));
+    expect(screen.getByTestId("sheet-mode-real").getAttribute("aria-pressed")).toBe("true");
+    expect(calls.filter((c) => c.url === "/api/mode")).toEqual([{ url: "/api/mode", method: "POST", body: { source: "real" } }]);
+  });
+
   it("locks Real while it is unavailable, keeps the setup guide in its hint and mode pop-up, and closes with Escape", async () => {
     serve({ info: { source: "mock", realAvailable: false } });
     render(<Shell />);
