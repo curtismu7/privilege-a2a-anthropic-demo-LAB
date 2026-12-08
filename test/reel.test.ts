@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { maskTokenView, runAwsAgent } from '../src/main-agent/awsAgent.js';
 import type { ChainEvent } from '../src/main-agent/chain.js';
-import { httpStatusOf } from '../src/main-agent/index.js';
+import { httpStatusOf } from '../src/main-agent/httpStatus.js';
 import { parseChallenge } from '../src/main-agent/challenge.js';
 import { createPfTokenProvider } from '../src/main-agent/pfToken.js';
 import { CHALLENGE_INFO, CLAIM_INFO, HEADER_INFO, REEL_REFS, usedRefIds } from '../src/main-agent/reelRefs.js';

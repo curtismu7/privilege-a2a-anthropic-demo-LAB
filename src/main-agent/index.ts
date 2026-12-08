@@ -27,6 +27,7 @@ import { caseFor, chatPath, isMock } from '../mockChat.js';
 import { parseBedrockBody, simulateBedrock } from '../bedrockSim.js';
 import { buildInjectionClients, GUARDS, INJECTION_MODEL, injectionSettings, parseGuard, pickClient, runInjectionScenario, type Guard } from '../injection.js';
 import { allowListError, createInjectionToggle, mockBackend, realBackend, rearmOnShutdown, TOGGLE_FIELD, toggleSettings, type InjectionToggle } from '../injectionToggle.js';
+import { httpStatusOf } from './httpStatus.js';
 
 /** The token counts a model call reported, for the trace. Absent when the provider sent none. */
 function tokenCounts(message: Anthropic.Message): { input: number; output: number } | undefined {
@@ -174,18 +175,6 @@ function startRun(res: Response, kind: RunKind, source: 'mock' | 'real' = uiMode
 function sendSse(res: Response, event: string, payload: unknown): void {
   if (event === 'trace') recorders.get(res)?.note(payload as TraceLike);
   if (!res.destroyed) res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
-}
-
-export function httpStatusOf(error: unknown): number | undefined {
-  if (error instanceof Anthropic.APIError) return error.status;
-  if (error && typeof error === 'object') {
-    const nested = (error as { errors?: unknown }).errors;
-    const candidates = [...(Array.isArray(error) ? error : [error]), ...(Array.isArray(nested) ? nested : [nested]), (error as { cause?: unknown }).cause];
-    for (const candidate of candidates) {
-      if (candidate && typeof candidate === 'object' && typeof (candidate as { status?: unknown }).status === 'number') return (candidate as { status: number }).status;
-    }
-  }
-  return undefined;
 }
 
 function messageError(error: unknown): string {
