@@ -91,6 +91,83 @@ test('a structured terminal policy block is a completed run, not an unclassified
   dom.window.close();
 });
 
+test('a Real relayed MCP policy block completes its later answer without obs', async () => {
+  const trace = JSON.stringify({ kind: 'error', text: 'get_access_grants failed', detail: 'Streamable HTTP error: Error POSTing to endpoint: {"error":{"code":"content_blocked","message":"response blocked by security policy"}}', from: 'mcp', to: 'analyst' });
+  const body = `event: trace\ndata: ${trace}\n\nevent: token\ndata: {"text":"The tool response was blocked by a security policy."}\n\nevent: done\ndata: {}\n\n`;
+  const dom = await loadChat(async () => new Response(body, { status: 200 }));
+  let ended: boolean | undefined;
+  dom.window.addEventListener('paad:run-end', event => { ended = (event as CustomEvent<{ ok: boolean }>).detail.ok; });
+  (dom.window.document.querySelector('#input') as HTMLInputElement).value = 'ask';
+  dom.window.document.querySelector('#form')!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  await wait();
+  assert.equal(ended, true);
+  assert.equal(dom.window.document.querySelector('#run-verdict')!.textContent, 'Run complete. Read the response and its evidence.');
+  dom.window.close();
+});
+
+test('an MCP 500 or transport failure stays failed even when its detail contains a block phrase', async () => {
+  for (const trace of [
+    { kind: 'error', text: 'get_access_grants failed', detail: 'HTTP 500 while reporting content_blocked', from: 'mcp', to: 'analyst', wire: { status: 500 } },
+    { kind: 'error', text: 'get_access_grants failed', detail: 'HTTP 502 while reporting blocked by security policy', from: 'mcp', to: 'analyst', wire: { status: 502 } },
+  ]) {
+    const body = `event: trace\ndata: ${JSON.stringify(trace)}\n\nevent: token\ndata: {"text":"A later answer."}\n\nevent: done\ndata: {}\n\n`;
+    const dom = await loadChat(async () => new Response(body, { status: 200 }));
+    let ended: boolean | undefined;
+    dom.window.addEventListener('paad:run-end', event => { ended = (event as CustomEvent<{ ok: boolean }>).detail.ok; });
+    (dom.window.document.querySelector('#input') as HTMLInputElement).value = 'ask';
+    dom.window.document.querySelector('#form')!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+    await wait();
+    assert.equal(ended, false, trace.detail);
+    dom.window.close();
+  }
+});
+
+test('ordinary relayed worker and auxiliary errors still fail, including denied wording and unavailable traces', async () => {
+  for (const trace of [
+    { kind: 'error', text: 'get_access_grants failed', detail: 'denied by an upstream tool', from: 'mcp', to: 'analyst' },
+    { kind: 'error', text: 'Worker trace unavailable' },
+  ]) {
+    const body = `event: trace\ndata: ${JSON.stringify(trace)}\n\nevent: token\ndata: {"text":"A later answer."}\n\nevent: done\ndata: {}\n\n`;
+    const dom = await loadChat(async () => new Response(body, { status: 200 }));
+    let ended: boolean | undefined;
+    dom.window.addEventListener('paad:run-end', event => { ended = (event as CustomEvent<{ ok: boolean }>).detail.ok; });
+    (dom.window.document.querySelector('#input') as HTMLInputElement).value = 'ask';
+    dom.window.document.querySelector('#form')!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+    await wait();
+    assert.equal(ended, false, trace.text);
+    dom.window.close();
+  }
+});
+
+test('the Real MCP blocked-reply fallback cannot hide a separate later fatal trace', async () => {
+  const traces = [
+    { kind: 'error', text: 'get_access_grants failed', detail: 'content_blocked: response blocked by security policy', from: 'mcp', to: 'analyst' },
+    { kind: 'error', text: 'Agent request failed', detail: 'upstream stopped' },
+  ];
+  const body = traces.map(data => `event: trace\ndata: ${JSON.stringify(data)}\n\n`).join('') + 'event: token\ndata: {"text":"A later answer."}\n\nevent: done\ndata: {}\n\n';
+  const dom = await loadChat(async () => new Response(body, { status: 200 }));
+  let ended: boolean | undefined;
+  dom.window.addEventListener('paad:run-end', event => { ended = (event as CustomEvent<{ ok: boolean }>).detail.ok; });
+  (dom.window.document.querySelector('#input') as HTMLInputElement).value = 'ask';
+  dom.window.document.querySelector('#form')!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  await wait();
+  assert.equal(ended, false, 'an earlier unlabelled block must not erase a later fatal failure');
+  assert.equal(dom.window.document.querySelector('#run-verdict')!.textContent, 'Run stopped. See the error above.');
+  dom.window.close();
+});
+
+test('a policy-blocked trace stays visibly red while its run completes', async () => {
+  const trace = JSON.stringify({ kind: 'error', text: 'get_access_grants failed', detail: 'content_blocked: response blocked by security policy', from: 'mcp', to: 'analyst' });
+  const body = `event: trace\ndata: ${trace}\n\nevent: token\ndata: {"text":"The response was blocked."}\n\nevent: done\ndata: {}\n\n`;
+  const dom = await loadChat(async () => new Response(body, { status: 200 }));
+  (dom.window.document.querySelector('#input') as HTMLInputElement).value = 'ask';
+  dom.window.document.querySelector('#form')!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  await wait();
+  assert.equal(dom.window.document.querySelector('#trace .trace.error') !== null, true, 'the completed policy block is still an error trace');
+  // Computed deny-colour equality and contrast in both themes are verified in real Chromium.
+  dom.window.close();
+});
+
 test('mixed structured block and failure evidence cannot complete an otherwise failed run', async () => {
   const trace = JSON.stringify({ kind: 'error', text: 'A2A delegation failed', detail: 'upstream stopped', obs: [{ layer: 'privilege', outcome: 'blocked' }, { layer: 'gateway', outcome: 'info' }] });
   const body = `event: trace\ndata: ${trace}\n\nevent: error\ndata: {"error":"upstream stopped"}\n\n`;

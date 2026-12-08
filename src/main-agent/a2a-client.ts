@@ -10,10 +10,13 @@ import {
 } from '@a2a-js/sdk/client';
 
 function scrubCredential(bearer: string, value: string): string {
-  const pieces = [...new Set([bearer, ...(bearer.split('.').length === 3 ? bearer.split('.') : [])])]
-    .filter(piece => piece.length >= 8)
-    .sort((a, b) => b.length - a.length);
-  return pieces.reduce((out, piece) => out.split(piece).join('[credential]'), value);
+  // Compare whole credential-like tokens, not arbitrary substrings. When ordinary prose is exactly
+  // identical to credential material, security takes precedence over diagnostic fidelity.
+  return value.replace(/[A-Za-z0-9_~+/=-]{8,}/g, candidate => {
+    // Exact standalone echoes include a token truncated at the 1000-character error cap. Avoid
+    // arbitrary substring matching: diagnostic prose is security-sanitized, not reversible text.
+    return bearer.includes(candidate) ? '[credential]' : candidate;
+  });
 }
 
 function authenticatedFetch(bearer: string): typeof fetch {
@@ -23,6 +26,7 @@ function authenticatedFetch(bearer: string): typeof fetch {
     const response = await fetch(input, { ...init, headers });
     if (!response.ok) {
       // Preserve the HTTP status the gateway returned: the SDK otherwise reduces it to an error string.
+      // Cap first, then sanitize complete tokens: a standalone partial echo at the cap is still masked.
       const detail = scrubCredential(bearer, (await response.text()).slice(0, 1000));
       throw Object.assign(new Error(`HTTP ${response.status}: ${detail}`), { status: response.status });
     }
