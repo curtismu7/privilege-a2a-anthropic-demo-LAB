@@ -114,6 +114,24 @@ describe("mode, mode modal and shared View controls", () => {
     expect(screen.queryByTestId("setup-guide-link")).toBeNull();
   });
 
+  it("cycles keyboard focus through the mode setup link and Got it without reaching background controls", async () => {
+    serve(); render(<Shell />);
+    await screen.findByTestId("mode-modal");
+    const setup = screen.getByTestId("setup-guide-link");
+    const ok = screen.getByTestId("mode-modal-ok");
+    expect(document.activeElement).toBe(ok);
+    expect(fireEvent.keyDown(ok, { key: "Tab", shiftKey: true })).toBe(true);
+    setup.focus(); // jsdom has no native forward-Tab movement; Chromium covers it below.
+    expect(document.activeElement).toBe(setup);
+    expect(fireEvent.keyDown(setup, { key: "Tab", shiftKey: true })).toBe(false);
+    expect(document.activeElement).toBe(ok);
+    expect(fireEvent.keyDown(ok, { key: "Tab" })).toBe(false);
+    expect(document.activeElement).toBe(setup);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+    expect(document.activeElement).not.toBe(setup);
+  });
+
   it("keeps a return link announced before hydration, and renders no link without one", async () => {
     serve();
     const source = readFileSync(resolve(process.cwd(), "../src/main-agent/ui.ts"), "utf8");
@@ -188,6 +206,15 @@ describe("mode, mode modal and shared View controls", () => {
     render(<Shell />);
     const dialog = await screen.findByTestId("mode-modal");
     expect(dialog.textContent).toMatch(/A2A hops use their configured routes, either local [/]a2a or through the AI Gateway/);
+  });
+
+  it("ignores an unknown hash instead of selecting Review over another visible panel", async () => {
+    window.history.replaceState(null, "", "/#aws"); serve(); render(<Shell />);
+    await waitFor(() => expect(screen.getByTestId("nav-aws").getAttribute("aria-current")).toBe("page"));
+    window.history.replaceState(null, "", "/#not-a-panel");
+    fireEvent(window, new HashChangeEvent("hashchange"));
+    await waitFor(() => expect(screen.getByTestId("nav-aws").getAttribute("aria-current")).toBe("page"));
+    expect(screen.getByTestId("nav-review").getAttribute("aria-current")).toBeNull();
   });
 
   it("owns a one-row ShellBar, four nav destinations and the only theme/text controls in the View menu", async () => {

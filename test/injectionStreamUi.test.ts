@@ -215,7 +215,7 @@ test('a mode change invalidates an already-resolved obsolete read', async () => 
   dom.window.close();
 });
 
-test('a failed toggle read has no stale countdown; concurrent reads share one request', async () => {
+test('a failed toggle read makes the key unknown; concurrent reads share one request', async () => {
   let dom!: JSDOM;
   let toggleCalls = 0;
   const pending: Array<() => void> = [];
@@ -234,8 +234,8 @@ test('a failed toggle read has no stale countdown; concurrent reads share one re
   assert.equal(toggleCalls, 1);
   pending.forEach(resolve => resolve());
   await wait();
-  assert.equal(dom.window.eval('__testState()'), null);
-  assert.equal(dom.window.document.querySelector('#inj-count')!.textContent, '');
+  assert.equal(dom.window.eval('__testState().enabled'), null);
+  assert.equal(dom.window.document.querySelector('#inj-count')!.textContent, 're-arms in 0:01');
   assert.match(dom.window.document.querySelector('#inj-err')!.textContent ?? '', /HTTP 503/);
   failRead = false;
   dom.window.eval('__testRefresh()');

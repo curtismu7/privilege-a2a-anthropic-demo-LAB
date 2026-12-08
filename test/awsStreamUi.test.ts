@@ -38,6 +38,32 @@ test('blank AWS submission preserves input, evidence and run events', async () =
   dom.window.close();
 });
 
+test('an HTTP-rejected AWS submission preserves its question and all previous evidence', async () => {
+  const { dom, requests } = await load(async url => url === '/aws-agent'
+    ? new Response(JSON.stringify({ error: 'bad request' }), { status: 400, headers: { 'Content-Type': 'application/json' } })
+    : new Response(JSON.stringify({ awsAgent: { simulated: false } })));
+  dom.window.eval("function verdict(text,tone){var v=document.getElementById('run-verdict');v.textContent=text;v.dataset.tone=tone||'info'}");
+  const answer = dom.window.document.querySelector('#aws-answer')!;
+  answer.textContent = 'Previous answer';
+  const trace = dom.window.document.querySelector('#aws-trace')!;
+  trace.innerHTML = '<li class="aws__step">Previous trace</li>';
+  const reel = dom.window.document.querySelector('#aws-reel')!;
+  reel.innerHTML = '<li>Previous reel</li>';
+  let ended: boolean | undefined;
+  dom.window.addEventListener('paad:run-end', event => { ended = (event as CustomEvent<{ ok: boolean }>).detail.ok; });
+  formSubmit(dom, 'Keep this rejected question');
+  await wait();
+  assert.equal((dom.window.document.querySelector('#aws-input') as HTMLInputElement).value, 'Keep this rejected question');
+  assert.equal(answer.textContent, 'Previous answer');
+  assert.equal(trace.textContent, 'Previous trace');
+  assert.equal(reel.textContent, 'Previous reel');
+  assert.equal(dom.window.document.querySelector('#run-verdict')!.textContent, 'Request failed: HTTP 400');
+  assert.equal((dom.window.document.querySelector('#run-verdict') as HTMLElement).dataset.tone, 'deny');
+  assert.equal(ended, false);
+  assert.equal(requests.filter(request => request.url === '/aws-agent').length, 1);
+  dom.window.close();
+});
+
 test('Reset aborts AWS and clears its response, trace, reel, flow and typed question', async () => {
   let dom!: JSDOM;
   const loaded = await load(async (url, init) => url === '/aws-agent' ? new Promise((_resolve, reject) => {

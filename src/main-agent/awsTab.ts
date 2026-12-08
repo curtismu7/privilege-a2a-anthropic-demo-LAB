@@ -221,12 +221,14 @@ async function run(text,refusal){
   refused=false;
   var ctl=new AbortController();inflight=ctl;
   window.dispatchEvent(new CustomEvent('paad:run-start'));
-  clearView();setState('custodian','ok','acting');setState('main','working');
-  if(reel)reel.clear();busy(true);
+  setState('custodian','ok','acting');setState('main','working');busy(true);
+  if(typeof verdict==='function')verdict('Working…','info');
   try{
     var res=await fetch('/aws-agent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(refusal?{message:text,refusal:true}:{message:text}),signal:ctl.signal});
+    if(!res.ok||!res.body)throw new Error('HTTP '+res.status);
+    clearView();if(reel)reel.clear();
+    started=true;
     if(input.value.trim()===text&&!refusal)input.value='';
-    if(!res.ok||!res.body)throw new Error('HTTP '+res.status);started=true;
     var reader=res.body.getReader(),dec=new TextDecoder(),buf='';
     while(true){
       var part=await reader.read();if(part.done)break;
@@ -247,8 +249,8 @@ async function run(text,refusal){
     }
     if(!answer.textContent.trim()){failed=true;answer.className='aws__answer is-error';answer.textContent='The run ended without an answer.'}
   }catch(err){
-    failed=true;if(!ctl.signal.aborted){answer.className='aws__answer is-error';answer.textContent='Request failed: '+err.message;setState('main','error','stopped')}
-  }finally{if(inflight===ctl){inflight=null;busy(false);if(!ctl.signal.aborted){input.focus();if(typeof verdict==='function')verdict(failed?'Run stopped. See the error above.':refused?'Run complete. Read the refusal and its evidence.':'Run complete. Read the response and its evidence.',failed||refused?'deny':'ok')}}window.dispatchEvent(new CustomEvent('paad:run-end',{detail:{ok:!failed&&!ctl.signal.aborted}}));if(started&&!ctl.signal.aborted)window.dispatchEvent(new CustomEvent('paad:run-done'))}
+    failed=true;if(!ctl.signal.aborted){if(typeof verdict==='function')verdict('Request failed: '+err.message,'deny');if(started){answer.className='aws__answer is-error';answer.textContent='Request failed: '+err.message;setState('main','error','stopped')}}
+  }finally{if(inflight===ctl){inflight=null;busy(false);if(!ctl.signal.aborted){input.focus();if(typeof verdict==='function'&&started)verdict(failed?'Run stopped. See the error above.':refused?'Run complete. Read the refusal and its evidence.':'Run complete. Read the response and its evidence.',failed||refused?'deny':'ok')}}window.dispatchEvent(new CustomEvent('paad:run-end',{detail:{ok:!failed&&!ctl.signal.aborted}}));if(started&&!ctl.signal.aborted)window.dispatchEvent(new CustomEvent('paad:run-done'))}
 }
 /* One request at a time: Send and the suggested questions are off while a run is in flight, and run() refuses on its own. */
 function busy(on){send.disabled=on;document.querySelectorAll('.aws__prompts button').forEach(function(b){b.disabled=on});refuse.disabled=on}

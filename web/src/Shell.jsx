@@ -75,7 +75,7 @@ export default function Shell() {
     let live = true;
     fetch("/api/shelf", { credentials: "omit", headers: { Accept: "application/json" } }).then((r) => (r.ok ? r.json() : null)).then((d) => { if (live && d?.shelfUrl) setShelfUrl(d.shelfUrl); }).catch(() => {});
     const tab = (e) => { if (["review", "aws", "bedrock", "about"].includes(e.detail?.tab)) setCurrentTab(e.detail.tab); };
-    const hash = () => setCurrentTab(["aws", "bedrock", "about"].includes(window.location.hash.slice(1)) ? window.location.hash.slice(1) : "review");
+    const hash = () => { const tab = window.location.hash.slice(1); if (["aws", "bedrock", "about"].includes(tab)) setCurrentTab(tab); };
     const returned = (e) => setReturnTo(e.detail || null);
     window.addEventListener("paad:tab", tab); window.addEventListener("hashchange", hash); window.addEventListener("paad:return-link", returned);
     return () => { live = false; window.removeEventListener("paad:tab", tab); window.removeEventListener("hashchange", hash); window.removeEventListener("paad:return-link", returned); };
