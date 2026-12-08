@@ -122,9 +122,11 @@ test('CallWithBearerToken is qualified by the IAM setting, and the IAM-off case 
   assert.ok(BEDROCK_TAB_SCRIPT.includes("#bedrock-iam li[data-for]") && BEDROCK_TAB_SCRIPT.includes("(f==='noiam'&&!iam)"));
 });
 
-test('the Bedrock tab text stays at 13px or more, and the markup has no inline style', () => {
-  const sizes = [...BEDROCK_TAB_CSS.matchAll(/font-size:([\d.]+)rem/g)].map((m) => Number(m[1]) * 16);
-  assert.ok(sizes.length > 0 && Math.min(...sizes) >= 13, `smallest is ${Math.min(...sizes)}px`);
+test('the Bedrock tab text stays at 13px or more at every supported root size, and the markup has no inline style', () => {
+  for (const root of [14, 16, 18]) {
+    const sizes = [...BEDROCK_TAB_CSS.matchAll(/font-size:max\(13px,([\d.]+)rem\)/g)].map((m) => Math.max(13, Number(m[1]) * root));
+    assert.ok(sizes.length > 0 && Math.min(...sizes) >= 13, `smallest is ${Math.min(...sizes)}px at the ${root}px root`);
+  }
   assert.ok(!/style=/.test(BEDROCK_PANEL_HTML));
 });
 

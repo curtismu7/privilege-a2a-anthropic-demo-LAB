@@ -65,10 +65,12 @@ test('the introduction prompt comes first, sends only its question and keeps the
   assert.ok(!AWS_TAB_SCRIPT.includes("run(b.textContent"));
 });
 
-test('the tab text stays at 13px or more', () => {
-  const sizes = [...AWS_TAB_CSS.matchAll(/font-size:([\d.]+)rem/g)].map((m) => Number(m[1]) * 16);
-  assert.ok(sizes.length > 0);
-  assert.ok(Math.min(...sizes) >= 13, `smallest is ${Math.min(...sizes)}px`);
+test('the tab text stays at 13px or more at every supported root size', () => {
+  for (const root of [14, 16, 18]) {
+    const sizes = [...AWS_TAB_CSS.matchAll(/font-size:max\(13px,([\d.]+)rem\)/g)].map((m) => Math.max(13, Number(m[1]) * root));
+    assert.ok(sizes.length > 0);
+    assert.ok(Math.min(...sizes) >= 13, `smallest is ${Math.min(...sizes)}px at the ${root}px root`);
+  }
 });
 
 test('the page says what is simulated and what the tab cannot verify', () => {

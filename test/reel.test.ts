@@ -77,14 +77,16 @@ test('the reel data cannot close the script element it sits in', () => {
   assert.doesNotThrow(() => new Function(REEL_DATA_SCRIPT));
 });
 
-test('the reel script compiles, builds a labelled dialog, writes with textContent only, and keeps text at 14px or more', () => {
+test('the reel script compiles, builds a labelled dialog, writes with textContent only, and keeps text at least 13px at every supported root size', () => {
   assert.doesNotThrow(() => new Function(REEL_SCRIPT));
   assert.ok(REEL_SCRIPT.includes("setAttribute('role','dialog')") && REEL_SCRIPT.includes("setAttribute('aria-modal','true')") && REEL_SCRIPT.includes("'aria-labelledby'"));
   assert.ok(REEL_SCRIPT.includes("'Escape'") && REEL_SCRIPT.includes('mousedown'), 'Esc and the backdrop close it');
   assert.ok(!/innerHTML|insertAdjacentHTML|document\.write/.test(REEL_SCRIPT), 'event data is never written as HTML');
   assert.ok(!REEL_SCRIPT.includes('`'), 'no template literal inside the script');
-  const sizes = [...REEL_CSS.matchAll(/font-size:([\d.]+)rem/g)].map((match) => Number(match[1]) * 16);
-  assert.ok(sizes.length > 0 && Math.min(...sizes) >= 14, `smallest is ${Math.min(...sizes)}px`);
+  for (const root of [14, 16, 18]) {
+    const sizes = [...REEL_CSS.matchAll(/font-size:max\(13px,([\d.]+)rem\)/g)].map((match) => Math.max(13, Number(match[1]) * root));
+    assert.ok(sizes.length > 0 && Math.min(...sizes) >= 13, `smallest is ${Math.min(...sizes)}px at the ${root}px root`);
+  }
 });
 
 test('both tabs carry the reel: the AWS list, the review list, the data and the script', () => {

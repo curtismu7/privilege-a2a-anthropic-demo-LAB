@@ -33,9 +33,12 @@ test('arrows are hidden from assistive tech and the markup has no inline style',
   assert.ok(!/style=/.test(WIRING_HTML));
 });
 
-test('every diagram label and arrow tag stays at 13px or more', () => {
+test('every diagram label and arrow tag stays at 13px or more at every supported root size', () => {
   const css = page.slice(page.indexOf('.wire{'), page.indexOf('<style id="jsonpane-css">'));
-  const sizes = [...css.matchAll(/font-size:([\d.]+)(rem|px)/g)].map((m) => (m[2] === 'rem' ? Number(m[1]) * 16 : Number(m[1])));
-  assert.ok(sizes.length > 0);
-  assert.ok(Math.min(...sizes) >= 13, `smallest is ${Math.min(...sizes)}px`);
+  for (const root of [14, 16, 18]) {
+    const clamped = css.replace(/font-size:max\(13px,([\d.]+)rem\)/g, (_, rem) => `font-size:${Math.max(13, Number(rem) * root)}px`);
+    const sizes = [...clamped.matchAll(/font-size:([\d.]+)(rem|px)/g)].map((m) => (m[2] === 'rem' ? Number(m[1]) * root : Number(m[1])));
+    assert.ok(sizes.length > 0);
+    assert.ok(Math.min(...sizes) >= 13, `smallest is ${Math.min(...sizes)}px at the ${root}px root`);
+  }
 });

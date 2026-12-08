@@ -79,26 +79,26 @@ export const AWS_HOW_HTML = `<details class="aws__how"><summary>How to read this
 export const AWS_TAB_CSS = `
 .aws{flex:1;min-height:0;overflow:auto;padding:1rem 1.25rem 1.5rem;background:var(--surface);color:var(--text-body)}
 .aws__h{margin:0 0 .35rem;font-size:1rem;color:var(--text)}
-.aws__h3{margin:1.25rem 0 .5rem;font-size:.85rem;color:var(--text)}
-.aws__lede{margin:0 0 .6rem;font-size:.85rem;line-height:1.5;max-width:60rem}
-.aws__card{display:grid;grid-template-columns:max-content 1fr;gap:.2rem .9rem;margin:.5rem 0;padding:.5rem .7rem;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);font-size:.875rem}
+.aws__h3{margin:1.25rem 0 .5rem;font-size:max(13px,.85rem);color:var(--text)}
+.aws__lede{margin:0 0 .6rem;font-size:max(13px,.85rem);line-height:1.5;max-width:60rem}
+.aws__card{display:grid;grid-template-columns:max-content 1fr;gap:.2rem .9rem;margin:.5rem 0;padding:.5rem .7rem;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);font-size:max(13px,.875rem)}
 .aws__card dt{font-weight:700}
 .aws__card dd{margin:0;word-break:break-word}
-.aws__refuse{margin:.2rem 0 .8rem;font-size:.875rem;color:var(--text-body)}
+.aws__refuse{margin:.2rem 0 .8rem;font-size:max(13px,.875rem);color:var(--text-body)}
 .aws__refuse-note{margin-left:.5rem}
-.aws__hubtoggle{display:block;margin:-.4rem 0 .8rem;font-size:.875rem;color:var(--text-body);cursor:pointer}
+.aws__hubtoggle{display:block;margin:-.4rem 0 .8rem;font-size:max(13px,.875rem);color:var(--text-body);cursor:pointer}
 .aws .aws__hubtoggle input[type=checkbox]{display:inline-block;width:1rem;height:1rem;min-height:0;padding:0;margin:0 .4rem 0 0;vertical-align:middle}
-.aws__hubchip{display:inline-block;margin-top:.4rem;padding:.1rem .5rem;border:1px dashed var(--muted);border-radius:999px;font-size:.8125rem;color:var(--text-body)}
+.aws__hubchip{display:inline-block;margin-top:.4rem;padding:.1rem .5rem;border:1px dashed var(--muted);border-radius:999px;font-size:max(13px,.8125rem);color:var(--text-body)}
 .aws__hubnote{margin-top:-.4rem}
-.aws__note{margin:0 0 1rem;padding:.45rem .7rem;border:1px solid var(--border);border-left:1px solid var(--status-info);border-radius:6px;font-size:.875rem;background:var(--surface-2);color:var(--text-body);max-width:60rem}
+.aws__note{margin:0 0 1rem;padding:.45rem .7rem;border:1px solid var(--border);border-left:1px solid var(--status-info);border-radius:6px;font-size:max(13px,.875rem);background:var(--surface-2);color:var(--text-body);max-width:60rem}
 .aws__flow{display:flex;gap:2.25rem;margin:0 0 1.25rem;padding:0;list-style:none}
 .aws__node{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:3px;padding:12px 14px;border:2px solid var(--border);border-radius:6px;background:var(--surface-2)}
 .aws__node:not(:last-child)::after{content:"";position:absolute;top:50%;right:-1.9rem;width:1.6rem;border-top:2px solid var(--muted)}
 .aws__node:not(:last-child)::before{content:"";position:absolute;top:50%;right:-2.15rem;margin-top:-5px;width:0;height:0;border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:7px solid var(--muted)}
-.aws__kicker{color:var(--status-warn);font-size:.8125rem;font-weight:600;letter-spacing:0;text-transform:none}
-.aws__name{color:var(--text);font-size:.9rem;font-weight:600;overflow-wrap:anywhere}
-.aws__sub{font-size:.8125rem;line-height:1.45}
-.aws__state{align-self:flex-start;margin-top:4px;padding:1px 8px;border:1px solid var(--border);border-radius:999px;font-size:.8125rem;font-weight:600;color:var(--muted)}
+.aws__kicker{color:var(--status-warn);font-size:max(13px,.8125rem);font-weight:600;letter-spacing:0;text-transform:none}
+.aws__name{color:var(--text);font-size:max(13px,.9rem);font-weight:600;overflow-wrap:anywhere}
+.aws__sub{font-size:max(13px,.8125rem);line-height:1.45}
+.aws__state{align-self:flex-start;margin-top:4px;padding:1px 8px;border:1px solid var(--border);border-radius:999px;font-size:max(13px,.8125rem);font-weight:600;color:var(--muted)}
 .aws__node[data-state=working]{border-color:var(--status-info)}
 .aws__node[data-state=working] .aws__state{border-color:var(--status-info);color:var(--status-info)}
 .aws__node[data-state=ok]{border-color:var(--status-ok)}
@@ -106,29 +106,29 @@ export const AWS_TAB_CSS = `
 .aws__node[data-state=refused],.aws__node[data-state=error]{border-color:var(--danger-text)}
 .aws__node[data-state=refused] .aws__state,.aws__node[data-state=error] .aws__state{border-color:var(--danger-text);color:var(--danger-text)}
 .aws__form{display:flex;flex-direction:column;gap:.5rem;max-width:60rem}
-.aws__label{font-size:.875rem;font-weight:600;color:var(--text)}
+.aws__label{font-size:max(13px,.875rem);font-weight:600;color:var(--text)}
 .aws__row{display:flex;gap:.5rem}
-.aws__row input{flex:1;min-width:0;padding:.5rem .7rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font:inherit;font-size:.85rem}
-.aws__row button,.aws__prompts button{padding:.45rem .8rem;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font:inherit;font-size:.875rem;cursor:pointer}
+.aws__row input{flex:1;min-width:0;padding:.5rem .7rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font:inherit;font-size:max(13px,.85rem)}
+.aws__row button,.aws__prompts button{padding:.45rem .8rem;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font:inherit;font-size:max(13px,.875rem);cursor:pointer}
 .aws__row button{background:var(--accent-gradient);color:var(--on-accent);border-color:var(--primary-edge);font-weight:600}
 .aws__row button[disabled]{background:var(--accent-inactive-gradient);cursor:not-allowed}
 .aws__prompts{display:flex;flex-wrap:wrap;gap:.4rem}
 .aws input:focus-visible,.aws button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
-.aws__answer{margin:1rem 0 0;max-width:60rem;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem;line-height:1.5;color:var(--text)}
+.aws__answer{margin:1rem 0 0;max-width:60rem;white-space:pre-wrap;overflow-wrap:anywhere;font-size:max(13px,.85rem);line-height:1.5;color:var(--text)}
 .aws__answer.is-error{color:var(--danger-text)}
 .aws__trace{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:.5rem;max-width:60rem}
-.aws__empty{font-size:.875rem}
+.aws__empty{font-size:max(13px,.875rem)}
 .aws__step{padding:.55rem .75rem;border:1px solid var(--border);border-left:1px solid var(--muted);border-radius:6px;background:var(--surface-2)}
 .aws__step[data-kind=delegate]{border-left-color:var(--status-info)}
 .aws__step[data-kind=result]{border-left-color:var(--status-ok)}
 .aws__step[data-kind=error]{border-left-color:var(--danger-text)}
-.aws__step-head{display:flex;flex-wrap:wrap;gap:.5rem;align-items:baseline;font-size:.875rem;color:var(--text)}
-.aws__chip{padding:0 7px;border:1px solid var(--border);border-radius:999px;font-size:.8125rem;font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted)}
-.aws__at{margin-left:auto;font-size:.8125rem;color:var(--muted);font-variant-numeric:tabular-nums}
-.aws__detail{margin:.3rem 0 0;font-size:.875rem;white-space:pre-wrap;overflow-wrap:anywhere}
-.aws__wire{margin-top:.35rem;font-size:.8125rem}
-.aws__wire pre{margin:.3rem 0 0;padding:.5rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text-body);font-family:var(--font-mono);font-size:.8125rem;white-space:pre-wrap;overflow-wrap:anywhere;overflow-wrap:anywhere}
-.aws__how{margin-top:1.25rem;max-width:60rem;font-size:.875rem}
+.aws__step-head{display:flex;flex-wrap:wrap;gap:.5rem;align-items:baseline;font-size:max(13px,.875rem);color:var(--text)}
+.aws__chip{padding:0 7px;border:1px solid var(--border);border-radius:999px;font-size:max(13px,.8125rem);font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted)}
+.aws__at{margin-left:auto;font-size:max(13px,.8125rem);color:var(--muted);font-variant-numeric:tabular-nums}
+.aws__detail{margin:.3rem 0 0;font-size:max(13px,.875rem);white-space:pre-wrap;overflow-wrap:anywhere}
+.aws__wire{margin-top:.35rem;font-size:max(13px,.8125rem)}
+.aws__wire pre{margin:.3rem 0 0;padding:.5rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text-body);font-family:var(--font-mono);font-size:max(13px,.8125rem);white-space:pre-wrap;overflow-wrap:anywhere;overflow-wrap:anywhere}
+.aws__how{margin-top:1.25rem;max-width:60rem;font-size:max(13px,.875rem)}
 .aws__how summary{cursor:pointer;font-weight:600;color:var(--text)}
 .aws__how ul{margin:.5rem 0 0;padding-left:1.1rem;line-height:1.5}
 .aws__row button:hover:not([disabled]){filter:brightness(1.08)}

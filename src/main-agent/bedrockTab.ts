@@ -106,34 +106,34 @@ export const BEDROCK_TAB_CSS = `
 .bedrock .aws__node[data-state=skipped]{border-style:dashed}
 .bedrock .aws__node[data-state=skipped] .aws__state{border-style:dashed}
 .bedrock__key,.bedrock__guard{max-width:60rem;margin:0 0 1rem;padding:.6rem .8rem .8rem;border:1px solid var(--border);border-radius:6px;background:var(--surface-2)}
-.bedrock__key legend,.bedrock__guard legend{padding:0 .3rem;font-size:.85rem;font-weight:700;color:var(--text)}
+.bedrock__key legend,.bedrock__guard legend{padding:0 .3rem;font-size:max(13px,.85rem);font-weight:700;color:var(--text)}
 .bedrock__legend-note{font-weight:400;color:var(--text-body)}
 .bedrock__fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:.6rem .9rem}
-.bedrock__field{display:flex;flex-direction:column;gap:.2rem;min-width:0;font-size:.875rem;font-weight:600;color:var(--text)}
+.bedrock__field{display:flex;flex-direction:column;gap:.2rem;min-width:0;font-size:max(13px,.875rem);font-weight:600;color:var(--text)}
 .bedrock__field--wide{grid-column:1/-1}
 .bedrock__field--wide select{max-width:32rem}
-.bedrock__field small{font-size:.8125rem;font-weight:400;color:var(--text-body)}
+.bedrock__field small{font-size:max(13px,.8125rem);font-weight:400;color:var(--text-body)}
 .bedrock__field abbr{text-decoration:none;color:var(--danger-text)}
-.bedrock__field select,.bedrock__field input:not([type=checkbox]){width:100%;min-width:0;padding:.4rem .6rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font:inherit;font-size:.875rem;font-weight:400;min-height:2.25rem}
+.bedrock__field select,.bedrock__field input:not([type=checkbox]){width:100%;min-width:0;padding:.4rem .6rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font:inherit;font-size:max(13px,.875rem);font-weight:400;min-height:2.25rem}
 .bedrock__field input[readonly]{background:var(--surface-2)}
 .bedrock__field :disabled{opacity:.6;cursor:not-allowed}
-.bedrock__check{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;font-size:.875rem;color:var(--text-body);cursor:pointer}
-.bedrock__toggle{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:.2rem .5rem;font-size:.875rem;font-weight:600;color:var(--text);cursor:pointer}
+.bedrock__check{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;font-size:max(13px,.875rem);color:var(--text-body);cursor:pointer}
+.bedrock__toggle{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:.2rem .5rem;font-size:max(13px,.875rem);font-weight:600;color:var(--text);cursor:pointer}
 .bedrock__toggle label{display:inline-flex;align-items:center;gap:.5rem;cursor:pointer}
-.bedrock__toggle small{flex-basis:100%;font-size:.8125rem;font-weight:400;color:var(--text-body)}
+.bedrock__toggle small{flex-basis:100%;font-size:max(13px,.8125rem);font-weight:400;color:var(--text-body)}
 .bedrock .bedrock__toggle input[type=checkbox]{flex:none;width:1rem;height:1rem;min-height:0;padding:0;margin:0}
 .bedrock .bedrock__check input[type=checkbox]{flex:none;width:1rem;height:1rem;min-height:0;padding:0;margin:0}
 .bedrock__guard{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem;margin-top:.5rem}
-.bedrock__keynote{margin:.6rem 0 0;font-size:.875rem;line-height:1.45}
+.bedrock__keynote{margin:.6rem 0 0;font-size:max(13px,.875rem);line-height:1.45}
 .bedrock__scenarios{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:.4rem;max-width:60rem}
-.bedrock__scenarios button{display:block;text-align:left;padding:.45rem .7rem;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font:inherit;font-size:.875rem;line-height:1.35;cursor:pointer;min-height:0}
+.bedrock__scenarios button{display:block;text-align:left;padding:.45rem .7rem;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font:inherit;font-size:max(13px,.875rem);line-height:1.35;cursor:pointer;min-height:0}
 .bedrock__scenarios button:hover:not([disabled]){background:var(--surface);border-color:var(--text)}
 .bedrock__sc-q{display:block;font-weight:700}
-.bedrock__sc-says{display:block;margin-top:.15rem;font-size:.8125rem;font-weight:400;color:var(--text-body)}
+.bedrock__sc-says{display:block;margin-top:.15rem;font-size:max(13px,.8125rem);font-weight:400;color:var(--text-body)}
 .bedrock input:focus-visible,.bedrock select:focus-visible,.bedrock button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .bedrock .aws__answer.is-blocked{padding:.4rem .7rem;border-left:1px solid var(--danger-text);background:var(--surface-2);color:var(--text)}
 .bedrock .aws__how p{margin:.5rem 0 0}
-.bedrock .aws__how code{font-family:var(--font-mono);font-size:.8125rem;overflow-wrap:anywhere}
+.bedrock .aws__how code{font-family:var(--font-mono);font-size:max(13px,.8125rem);overflow-wrap:anywhere}
 @media(max-width:850px){.bedrock__flow{flex-direction:column;gap:2rem}}
 `;
 

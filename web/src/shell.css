@@ -1,7 +1,9 @@
 /* Lab-owned shell integration only. ShellBar and its controls are styled exclusively by the vendored top-menu.css. */
 html { font-size: var(--fs, 16px); }
+/* The shared TopMenu's Small root is 14px. Keep the type scale, but never below the lab's 13px text floor. */
+:root { --fs-xs: max(13px, .8125rem); --fs-sm: max(13px, .875rem); }
 #shell-bar-root { display: contents; }
-.shell-note { display: block; padding: .5rem 1rem; border-bottom: 1px solid var(--status-warn); background: var(--warn-bg); color: var(--text); font-size: .875rem; line-height: 1.45; }
+.shell-note { display: block; padding: .5rem 1rem; border-bottom: 1px solid var(--status-warn); background: var(--warn-bg); color: var(--text); font-size: max(13px, .875rem); line-height: 1.45; }
 
 /* Story mode only: the reel pop-out sits left of the caption bubble, as in the recorded video. */
 .story-on .reel-backdrop { justify-content: flex-start; padding-left: 20px; }

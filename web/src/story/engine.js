@@ -273,23 +273,30 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
     record.completion = Promise.race([sending, timedOut]).then(() => {
       record.status = 'sent';
       if (record.session === session) passed.add(at);
+    }, (e) => {
+      record.status = e === SEND_TIMED_OUT ? 'timeout' : 'failed';
+      if (e === SEND_TIMED_OUT && record.session === session) passed.add(at);   // a Restart since the send has a fresh story: its prompt was not asked
     }).finally(() => { T.clearTimeout(bound); });
     pendingSend = record;
   }
 
-  async function awaitSend(record, my, fromResume = false) {
-    try { await record.completion; }
-    catch (e) {
-      const timedOut = e === SEND_TIMED_OUT;
-      record.status = timedOut ? 'timeout' : 'failed';
-      if (pendingSend === record) pendingSend = null;
-      if (timedOut && record.session === session) passed.add(record.at);   // a Restart since the send has a fresh story: its prompt was not asked
+  async function awaitSend(record, my, myPlay, fromResume = false) {
+    await record.completion;
+    if (record.status === 'timeout' || record.status === 'failed') {
+      // A paused waiter leaves the terminal record for Resume. Retaining it is
+      // also what prevents an abandoned or failed question being sent again.
       // Resume reports the one request's terminal outcome to the current Play
       // session. An old, paused or manually stopped waiter never changes its UI.
-      if (fromResume && !record.notice && my === gen && st.playing && !st.paused) stopForSend(record, timedOut ? 'timeout' : 'failed');
+      if (fromResume && pendingSend === record) pendingSend = null;
+      if (my === gen && st.playing && !st.paused) {
+        if (pendingSend === record) pendingSend = null;
+        if (!record.notice) stopForSend(record, record.status);
+      }
       return false;
     }
-    if (record.advanced || record.session !== session || record.gen !== gen || !st.playing || st.paused) return false;
+    // The current waiter, not the request's original replay generation, authorizes
+    // advancement. A stale old waiter still has my !== gen after Back or Next.
+    if (record.advanced || record.session !== session || my !== gen || !st.playing || st.paused) return false;
     record.advanced = true;
     if (pendingSend === record) pendingSend = null;
     await next({ fromPlay: true });
@@ -309,7 +316,7 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
       // Send only the first time the prompt is shown: after Back the viewer may have edited or already sent the question.
       const asked = passed.has(shown[st.pos]) || safe(() => !!(host.runStarted && host.runStarted(marker)), false);   // the viewer may already have pressed Send
       const at = shown[st.pos];
-      if (s.prompt && pendingSend && pendingSend.at === at && pendingSend.gen === gen && pendingSend.status !== 'timeout' && pendingSend.status !== 'failed') {
+      if (s.prompt && pendingSend && pendingSend.at === at && pendingSend.session === session) {
         // Reuse this request, its original bound and its durable outcome. The
         // current unpaused Play waiter advances it exactly once.
         await awaitSend(pendingSend, my, myPlay);
@@ -391,8 +398,14 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
     if (!st.playing || !st.paused) return;
     st.paused = false;
     if (st.status === 'showing' && current) {
-      const finished = pendingSend && pendingSend.at === shown[st.pos] && pendingSend.gen === gen && pendingSend.status !== 'pending';
-      if (finished) awaitSend(pendingSend, gen, playGen, true).then((advanced) => { if (!advanced && st.playing && !st.paused) emit(); });
+      const finished = pendingSend && pendingSend.at === shown[st.pos] && pendingSend.session === session && pendingSend.status !== 'pending';
+      // Consume a terminal send before starting another hold. Its already-settled
+      // promise is deliberate: waiting one microtask here drops the failure again.
+      if (finished && (pendingSend.status === 'failed' || pendingSend.status === 'timeout')) {
+        const failed = pendingSend;
+        pendingSend = null;
+        if (!failed.notice) stopForSend(failed, failed.status);
+      } else if (finished) awaitSend(pendingSend, gen, playGen, true).then((advanced) => { if (!advanced && st.playing && !st.paused) emit(); });
       else startHold();
     }
     emit();
