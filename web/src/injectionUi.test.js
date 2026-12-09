@@ -11,7 +11,7 @@ import { REEL_DATA_SCRIPT, REEL_SCRIPT } from "../../src/main-agent/reelUi.ts";
 import { INJECTION_PAYLOAD, injectionSettings, runInjectionScenario } from "../../src/injection.ts";
 
 const page = renderPage();
-const MAIN = page.slice(page.indexOf('<main id="panel-review"'), page.indexOf("</main>") + "</main>".length);
+const MAIN = page.slice(page.indexOf('<div id="legacy-review"'), page.indexOf('<section id="panel-aws"'));
 const SCRIPTS = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 const CHAT_SCRIPT = SCRIPTS.find((s) => s.includes("const messages=document.getElementById('messages')"));
 const flush = () => new Promise((r) => setTimeout(r, 0));

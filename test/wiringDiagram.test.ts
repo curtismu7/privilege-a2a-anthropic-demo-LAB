@@ -10,7 +10,7 @@ test('About carries the wiring diagram, collapsed, off the default demo view', (
   const at = about.indexOf('data-testid="wiring-diagram"');
   assert.ok(at >= 0, 'diagram moved with its teaching text');
   assert.ok(!/<details class="wire"[^>]*open/.test(about), 'collapsed by default');
-  assert.ok(!page.slice(page.indexOf('<main id="panel-review"'), page.indexOf('<section id="panel-aws"')).includes('data-testid="wiring-diagram"'));
+  assert.ok(!page.slice(page.indexOf('<main id="panel-review"'), page.indexOf('<section id="panel-aws-legacy"')).includes('data-testid="wiring-diagram"'));
 });
 
 test('all four hops go through a numbered gateway box, with the routes on them', () => {

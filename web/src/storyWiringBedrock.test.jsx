@@ -12,12 +12,12 @@ const captions = parseCaptions(readFileSync(captionsFile, "utf8"));
 const $ = (id) => document.getElementById(id);
 const set = (id, state, word) => { $(`bedrock-n-${id}`).dataset.state = state; $(`bedrock-s-${id}`).textContent = word; };
 
-afterEach(() => { document.body.innerHTML = ""; });
+afterEach(() => { document.body.innerHTML = ""; delete window.__storyBedrockStore; });
 
 describe("host on the Bedrock tab", () => {
   test("send presses #bedrock-send for a bedrock step, and for a step with no tab while the Bedrock panel is the one shown", () => {
-    document.body.innerHTML = `<section id="panel-aws" hidden><button id="aws-send">a</button></section><button id="send">r</button>${BEDROCK_PANEL_HTML.replace(' hidden data-testid="bedrock-panel"', ' data-testid="bedrock-panel"')}`;
-    const host = createHost({}); const clicked = vi.fn(); $("bedrock-send").addEventListener("click", clicked);
+    document.body.innerHTML = `<section id="panel-aws" hidden></section><div id="bedrock-app"><button data-testid="composer-send"></button></div>${BEDROCK_PANEL_HTML.replace(' hidden data-testid="bedrock-panel"', ' data-testid="bedrock-panel"')}`;
+    const host = createHost({}); const clicked = vi.fn(); document.querySelector('#bedrock-app [data-testid=composer-send]').addEventListener("click", clicked);
     host.send({ tab: "bedrock", prompt: { text: "x" } }); host.send({ prompt: { text: "x" } });
     expect(clicked).toHaveBeenCalledTimes(2);
     const own = vi.fn(); $("bedrock-sc-own").addEventListener("click", own);
@@ -64,6 +64,8 @@ describe("Part 3 steps", () => {
     // denied topic: blocked answer and the guard says so
     set("sts", "skipped", "not used (own role)"); set("guard", "blocked", "blocked (denied topic)"); set("model", "skipped", "not called");
     $("bedrock-answer").className = "aws__answer is-blocked";
+    document.body.insertAdjacentHTML('beforeend', '<div id="bedrock-app"><div data-testid="verdict-banner">DENY</div></div>');
+    window.__storyBedrockStore = { run: { hops: [{ verdict: 'deny' }] } };
     expect(shown()).toEqual(["b_denied_blocked"]);   // not the fail-closed result
     // fail closed: also a blocked answer, but not the denied-topic result
     set("guard", "blocked", "unreachable: blocked (Fail closed)");
@@ -73,12 +75,13 @@ describe("Part 3 steps", () => {
     expect(shown()).toEqual(["b_fail_open_passed"]);
   });
 
-  test("the pop-outs point at the Assume the role and Refused frames of the Bedrock reel only, and are skipped when the run has none", () => {
-    document.body.innerHTML = BEDROCK_PANEL_HTML;
+  test("the pop-outs point at the shared Bedrock evidence, never the hidden legacy reel", () => {
+    document.body.innerHTML = `${BEDROCK_PANEL_HTML}<div id="evpanel"><button data-testid="frame-1" data-hop-index="1"><b class="rl2-thumb__t">Assume the role</b></button></div>`;
     const s = by();
-    expect(s.b_assume.target()).toBeNull(); expect(s.b_wrong_502.target()).toBeNull();
+    expect(s.b_assume.target().dataset.testid).toBe('frame-1'); expect(s.b_wrong_502.target()).toBeNull();
+    document.getElementById('evpanel').innerHTML = '';
     $("bedrock-reel").innerHTML = '<li><button class="reel__frame"><span class="reel__title">Assume the role</span></button></li>';
-    expect(s.b_assume.target().textContent).toBe("Assume the role"); expect(s.b_wrong_502.target()).toBeNull();
+    expect(s.b_assume.target()).toBeNull();
   });
 
   test("the IAM bubble claims only the permission rows the page shows: its wording names none, and its fact line lists the visible rows (review, PR #64)", () => {

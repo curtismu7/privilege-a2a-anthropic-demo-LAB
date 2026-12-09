@@ -35,15 +35,15 @@ export const STEPS = [
   { key: 'opening', type: 'slide', trigger: 'load' },
 
   // ---- Part 1: our two agents (the "A2A with remote agents" tab)
-  { key: 'p1_intro', type: 'bubble', tab: REVIEW, trigger: 'load', target: '#chat', prefer: 'right', sampleKey: 'sample_p1_intro' },
-  { key: 'p1_prompt', type: 'bubble', tab: REVIEW, trigger: 'load', target: '#input', prefer: 'above', prompt: { text: P1_Q1 }, fixedSecs: 4.5, askLine: `asks: ${P1_Q1}` },
-  { key: 'p1_handoff', type: 'bubble', trigger: 'run-done', target: '#who .who-hop', place: 'bl', sampleKey: 'sample_p1_handoff' },   // only when a handoff happened: a run that failed before it shows no hop
+  { key: 'p1_intro', type: 'bubble', tab: REVIEW, trigger: 'load', target: '[data-testid=agent-column]', prefer: 'right', sampleKey: 'sample_p1_intro' },
+  { key: 'p1_prompt', type: 'bubble', tab: REVIEW, trigger: 'load', target: '#input-react', prefer: 'above', prompt: { text: P1_Q1 }, fixedSecs: 4.5, askLine: `asks: ${P1_Q1}` },
+  { key: 'p1_handoff', type: 'bubble', trigger: 'run-done', target: { frame: 'Send the message', root: '#reel-review' }, place: 'bl', sampleKey: 'sample_p1_handoff' },   // only when a handoff happened: a run that failed before it shows no hop
   { key: 'p1_message', type: 'bubble', trigger: 'frame', popout: { root: '#reel-review', frame: 'Send the message', section: 'The call' }, prefer: 'right', sampleKey: 'sample_p1_message' },
   { key: 'p1_mcp', type: 'bubble', trigger: 'frame', target: { frame: 'Call the tool', root: '#reel-review' }, prefer: 'below', sampleKey: 'sample_p1_mcp' },
   { key: 'p1_redacted', type: 'bubble', trigger: 'frame', popout: { root: '#reel-review', frame: 'Tool result', section: 'What came back' }, prefer: 'right', lines: 'redacted', sampleKey: 'sample_p1_redacted' },
   { key: 'p1_answer', type: 'bubble', trigger: 'load', target: { lastMessage: 'agent' }, prefer: 'right', lines: 'answer1', sampleKey: 'sample_p1_answer' },
-  { key: 'p1_refuse_prompt', type: 'bubble', trigger: 'load', target: '#input', prefer: 'above', prompt: { text: P1_Q2 }, fixedSecs: 4.5, askLine: `asks: ${P1_Q2}` },
-  { key: 'p1_blocked', type: 'bubble', trigger: 'run-done', target: { last: '#trace .trace.error', fallback: '#reel-review .reel__frame', only: 'blocked' }, prefer: 'left', sampleKey: 'sample_p1_blocked' },   // only when the trace says the gateway blocked it (the video's own test)
+  { key: 'p1_refuse_prompt', type: 'bubble', trigger: 'load', target: '#input-react', prefer: 'above', prompt: { text: P1_Q2 }, fixedSecs: 4.5, askLine: `asks: ${P1_Q2}` },
+  { key: 'p1_blocked', type: 'bubble', trigger: 'run-done', target: { last: '#evpanel .sq-row[data-verdict=deny]', fallback: '#evpanel [data-testid^=frame-][data-verdict=deny]', only: 'blocked' }, prefer: 'left', sampleKey: 'sample_p1_blocked' },   // only when the trace says the gateway blocked it (the video's own test)
 
   // ---- Part 1b (Story only): the same prompt injection gets through, then Privilege blocks it (spec docs/specs/2026-12-07-injection-through-then-blocked.md).
   // One beat per way of showing it. (A) one press runs the payload on the unguarded key, then on the guarded key. (B) the live toggle: turn the guarded
@@ -73,18 +73,18 @@ export const STEPS = [
   { key: 'spec', type: 'slide', trigger: 'load' },
   { key: 'rfcs', type: 'slide', trigger: 'load' },
   { key: 'pick_prompt', type: 'bubble', tab: AWS, trigger: 'load', target: '#aws-input', prefer: 'below', prompt: { text: P2_Q1 }, fixedSecs: 5.0, askLine: 'asks: add 987654321 and 123456789' },
-  { key: 'token_frame', type: 'bubble', trigger: 'frame', frameTimeoutMs: FRAME_WAIT, modes: ['real'], when: 'awsLive', target: { frame: 'Get a token', root: '#aws-reel' }, prefer: 'below' },
-  { key: 'token_popout', type: 'bubble', trigger: 'frame', modes: ['real'], when: 'awsLive', popout: { root: '#aws-reel', frame: 'Get a token', section: 'The token', scrollAfter: 6.0 }, prefer: 'right' },
-  { key: 'card_frame', type: 'bubble', trigger: 'frame', frameTimeoutMs: FRAME_WAIT, target: { frame: 'Read the Agent Card', root: '#aws-reel' }, prefer: 'below' },
-  { key: 'message_popout', type: 'bubble', trigger: 'frame', frameTimeoutMs: FRAME_WAIT, popout: { root: '#aws-reel', frame: 'Send the message', section: 'The call' }, prefer: 'right' },
-  { key: 'result', type: 'bubble', trigger: 'run-done', target: { selector: '#aws-trace li[data-kind=result]', check: 'sum1' }, prefer: 'left', lines: 'answeredIn' },
-  { key: 'answer', type: 'bubble', trigger: 'load', target: { selector: '#aws-answer', unless: 'is-error', check: 'sum1' }, prefer: 'below', lines: 'flowStates' },
+  { key: 'token_frame', type: 'bubble', trigger: 'frame', frameTimeoutMs: FRAME_WAIT, modes: ['real'], when: 'awsLive', target: { frame: 'Get a token', root: '#evpanel' }, prefer: 'below' },
+  { key: 'token_popout', type: 'bubble', trigger: 'frame', modes: ['real'], when: 'awsLive', popout: { root: '#evpanel', frame: 'Get a token', section: 'The token', scrollAfter: 6.0 }, prefer: 'right' },
+  { key: 'card_frame', type: 'bubble', trigger: 'frame', frameTimeoutMs: FRAME_WAIT, target: { frame: 'Read the Agent Card', root: '#evpanel' }, prefer: 'below' },
+  { key: 'message_popout', type: 'bubble', trigger: 'frame', frameTimeoutMs: FRAME_WAIT, popout: { root: '#evpanel', frame: 'main → aws-agent through Privilege', section: 'The call' }, prefer: 'right' },
+  { key: 'result', type: 'bubble', trigger: 'run-done', target: { selector: '#evpanel', sharedResult: true, check: 'sum1' }, prefer: 'left', lines: 'answeredIn' },
+  { key: 'answer', type: 'bubble', trigger: 'load', target: { selector: '#aws-app [data-testid=turn-answer-text]', sharedAnswer: true, check: 'sum1' }, prefer: 'below', lines: 'flowStates' },
   { key: 'second_prompt', type: 'bubble', trigger: 'load', target: '#aws-input', prefer: 'below', prompt: { text: P2_Q2 }, fixedSecs: 5.0, askLine: 'asks: add 48,213 and 9,787; even or odd?' },
-  { key: 'second_answer', type: 'bubble', trigger: 'run-done', target: { selector: '#aws-answer', unless: 'is-error', check: 'sum2' }, prefer: 'below', lines: 'answer2' },
+  { key: 'second_answer', type: 'bubble', trigger: 'run-done', target: { selector: '#aws-app [data-testid=turn-answer-text]', sharedAnswer: true, check: 'sum2' }, prefer: 'below', lines: 'answer2' },
   { key: 'refuse_intro', type: 'bubble', trigger: 'load', target: '#aws-refuse', prefer: 'below', prompt: { press: '#aws-refuse' } },   // no fixed hold: the video holds it for its wording (take.py gives it no secs)
   { key: 'refused_states', type: 'bubble', trigger: 'run-done', target: { selector: 'ol.aws__flow', check: 'refusal' }, prefer: 'below', sampleKey: 'sample_refused_states', lines: 'flowStates' },
-  { key: 'refused_popout', type: 'bubble', trigger: 'frame', popout: { root: '#aws-reel', frame: 'Refused', section: 'The challenge' }, prefer: 'right' },
-  { key: 'refused_metadata', type: 'bubble', trigger: 'frame', modes: ['real'], when: 'awsLive', target: { frame: 'Read the sign-in metadata', root: '#aws-reel' }, prefer: 'below' },
+  { key: 'refused_popout', type: 'bubble', trigger: 'frame', popout: { root: '#evpanel', frame: 'The AWS agent call did not complete', section: 'The challenge' }, prefer: 'right' },
+  { key: 'refused_metadata', type: 'bubble', trigger: 'frame', modes: ['real'], when: 'awsLive', target: { frame: 'Read the sign-in metadata', root: '#evpanel' }, prefer: 'below' },
   // Story only (the video shows a captured-evidence slide instead): the lab's live Run observability panel, opened. Skipped when the panel has no record.
   { key: 'observability_panel', type: 'bubble', trigger: 'load', target: { selector: '[data-testid=ro-table]', open: '#run-obs-drawer' }, prefer: 'above', sampleKey: 'sample_observability_panel' },
 
@@ -96,12 +96,12 @@ export const STEPS = [
   { key: 'b_own', type: 'bubble', tab: BEDROCK, trigger: 'load', target: '#bedrock-sc-own', prefer: 'below', prompt: { press: '#bedrock-sc-own' } },
   { key: 'b_own_done', type: 'bubble', trigger: 'run-done', target: { selector: '#bedrock-n-sts', check: 'bedrockOwn' }, prefer: 'below' },
   { key: 'b_cross', type: 'bubble', tab: BEDROCK, trigger: 'load', target: '#bedrock-sc-cross', prefer: 'below', prompt: { press: '#bedrock-sc-cross' } },
-  { key: 'b_assume', type: 'bubble', trigger: 'run-done', popout: { root: '#bedrock-reel', frame: 'Assume the role', section: 'The call' }, prefer: 'right' },
+  { key: 'b_assume', type: 'bubble', trigger: 'run-done', popout: { root: '#evpanel', frame: 'Assume the role', section: 'The call' }, prefer: 'right' },
   { key: 'b_wrong', type: 'bubble', tab: BEDROCK, trigger: 'load', target: '#bedrock-sc-wrong-ext', prefer: 'below', prompt: { press: '#bedrock-sc-wrong-ext' } },
   { key: 'b_wrong_refused', type: 'bubble', trigger: 'run-done', target: '#bedrock-n-sts[data-state=refused]', prefer: 'below' },
-  { key: 'b_wrong_502', type: 'bubble', trigger: 'frame', popout: { root: '#bedrock-reel', frame: 'Refused', section: 'What came back' }, prefer: 'right' },
+  { key: 'b_wrong_502', type: 'bubble', trigger: 'frame', popout: { root: '#evpanel', frame: 'Refused', section: 'What came back' }, prefer: 'right' },
   { key: 'b_denied', type: 'bubble', tab: BEDROCK, trigger: 'load', target: '#bedrock-sc-denied', prefer: 'below', prompt: { press: '#bedrock-sc-denied' } },
-  { key: 'b_denied_blocked', type: 'bubble', trigger: 'run-done', target: { selector: '#bedrock-answer.is-blocked', check: 'bedrockDenied' }, prefer: 'below' },
+  { key: 'b_denied_blocked', type: 'bubble', trigger: 'run-done', target: { selector: '#bedrock-app [data-testid=verdict-banner]', sharedBlocked: true, check: 'bedrockDenied' }, prefer: 'below' },
   { key: 'b_fail_closed', type: 'bubble', tab: BEDROCK, trigger: 'load', target: '#bedrock-sc-fail-closed', prefer: 'below', prompt: { press: '#bedrock-sc-fail-closed' } },
   { key: 'b_fail_closed_blocked', type: 'bubble', trigger: 'run-done', target: { selector: '#bedrock-n-guard', check: 'bedrockFailClosed' }, prefer: 'below' },
   { key: 'b_fail_open', type: 'bubble', tab: BEDROCK, trigger: 'load', target: '#bedrock-sc-fail-open', prefer: 'below', prompt: { press: '#bedrock-sc-fail-open' } },

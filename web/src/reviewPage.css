@@ -1,0 +1,26 @@
+/* Lab-owned composition only. Every visual primitive and the Agent / Evidence layouts come from the vendored kit. */
+/* The legacy server stylesheet (linked after this bundle) still grids its removed chat/trace children. React now owns one root here. */
+#panel-review:not([hidden]) { display: block !important; }
+.review-app { padding: 0 var(--s-4) var(--s-4); max-width: 1800px; width: 100%; margin: 0 auto; }
+.review-intro { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-3) 0; }
+.review-intro h1 { font-size: var(--fs-xl); margin: 0; }
+.review-intro p { margin: 0; color: var(--text-body); max-width: 70rem; flex: 1 1 30rem; font-size: var(--fs-sm); }
+#injection-panel-slot .inj { margin-bottom: var(--s-2); }
+.injection-turns { display: grid; gap: var(--s-2); }
+.injection-turn { padding: var(--s-2) 0; border-top: 1px solid var(--border); }
+.injection-turn:first-child { border-top: 0; padding-top: 0; }
+.injection-turn h3 { font-size: var(--fs-sm); margin: 0 0 var(--s-1); }
+.injection-turn h3 code { font-weight: 400; }
+.injection-turn .tag { margin-left: var(--s-1); }
+/* Compatibility forms and renderers remain queryable but cannot be operated or announced. */
+#panel-aws-legacy, #panel-bedrock-legacy { display: none; }
+.tab-controls:empty { display: none; }
+.tab-controls .aws__flow, .tab-controls .bedrock__flow { flex-wrap: wrap; }
+.tab-controls .aws__node { flex: 1 1 10rem; }
+.tab-controls .aws__node::before, .tab-controls .aws__node::after { display: none; }
+.tab-controls .bedrock__key, .tab-controls .bedrock__guard { max-width: none; }
+.tab-controls .aws__refuse { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.tab-controls .aws__refuse-note { margin-left: 0; }
+@media (max-width:899px) { .review-app { padding-inline: var(--s-2); } .tab-controls .aws__flow, .tab-controls .bedrock__flow { flex-direction: column; gap: var(--s-2); } }
+/* The kit sizes the agent column to its content, which leaves the greeting a 160px window above a tall dock. Lab-owned: give it a floor that still fits the window, so the type box and Send stay on screen. */
+@media (min-width: 900px) { .review-app .agentcol { min-height: min(40rem, calc(100dvh - 16rem)); } }

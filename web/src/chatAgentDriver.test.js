@@ -10,7 +10,7 @@ import { AWS_INTRO } from "../../src/main-agent/awsTab.ts";
 import { AIRLINE } from "../../src/vendor/cast.js";
 
 const page = renderPage();
-const MAIN = page.slice(page.indexOf('<main id="panel-review"'), page.indexOf("</main>") + "</main>".length);
+const MAIN = page.slice(page.indexOf('<div id="legacy-review"'), page.indexOf('<section id="panel-aws"'));
 const CHAT_SCRIPT = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes("const messages=document.getElementById('messages')"));
 let win; let document;
 const $ = (id) => document.getElementById(id);

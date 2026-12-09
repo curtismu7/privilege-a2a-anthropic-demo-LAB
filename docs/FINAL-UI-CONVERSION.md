@@ -1,5 +1,15 @@
 # Final UI conversion: privilege-a2a-anthropic-demo-LAB
 
+## Current addendum — three-tab Agent + Evidence conversion, 2026-12-08
+
+This addendum supersedes the earlier own-UI/parked-draft-kit claims below only for branch `feat/agent-evidence`; the dated round-one record remains historical evidence, not a claim about this branch.
+
+- **Scope and composition:** all three working tabs now use their own shared `AgentColumn` and canonical `EvidenceColumn`, with Sequence, Movie reel, Topology, Tokens and Flow in that order and no `views` restriction. Imperative controllers remain the sole owners of HTTP, sessions, locking, outcomes, settings, abort/reset and the `paad:*` contracts. Their hidden DOM remains executable; the visible shared composers and inherited controls mirror it rather than replacing its routing or security behavior.
+- **Canonical source:** Story, Top Menu, Mode Modal, helpers and pins were re-vendored byte-for-byte from AI-DEMO-Standalone main at `3d96bb6f97a54ac910b53a5640d3a49bc9879e76`. Earlier references to draft PR #1150/#1151/#1155 bytes and the prior `a2b1de5` agent-kit selection are historical, not this branch's current pins.
+- **Evidence behavior:** A2A, AWS and Bedrock stores have independent decisions, turns and hops. An explicit refusal maps to DENY, transport failure maps to an error, and question/help turns preserve prior evidence without an observability run. Intercepted Real SSE is labelled `stubbed-real`, never tenant observability; Bedrock stays explicitly simulated in both modes.
+- **Requested result:** one unmerged **blocked draft PR**, not a ready or mergeable release. No live tenant/gateway/model/AWS/door verification, container work, submodule pin or merge is included.
+- **Release blocker:** canonical shared desktop CSS still caps `.agentcol__dock` at `50dvh`. The branch retains byte-identical vendored CSS, so removing that cap requires an approved canonical change and exact re-vendor. Owner live Real verification also remains separate and outstanding. Fresh full gates, browser/Story evidence and independent review are recorded on the final PR only after they run against this exact candidate.
+
 Date: 2026-12-07, refreshed 2026-12-08 after the literal rebase onto `058215d` (#99, #100, #101)   Standard: AI-DEMO-Standalone `docs/specs/2026-11-29-final-ui-standard.md`, read at meta `8f56a3dee38b4e0561bdddec22e99d83e023e2c0`   PR: https://github.com/curtismu7/privilege-a2a-anthropic-demo-LAB/pull/98
 Classification: agent run chat (own `/chat` SSE) · business story yes · Story yes · take yes · own evidence yes
 State at the end: **NOT COMPLETE while the PARKED canonical kit/Shelf gates remain open.** The exact product patch has an independent clean static review; the evidence-only documentation update and ordinary push/final CI are verified separately. Owner live Real verification or a written owner waiver is also required before completion. This is not an acceptance or merge claim.

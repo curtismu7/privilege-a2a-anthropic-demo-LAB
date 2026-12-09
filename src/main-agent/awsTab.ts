@@ -49,7 +49,7 @@ export const AWS_PANEL_HTML = `<section id="panel-aws" class="aws" role="tabpane
 <p class="aws__note" id="aws-mode" role="note">Checking the route…</p>
 <label class="aws__hubtoggle"><input type="checkbox" id="aws-hub" aria-controls="aws-hub-note" data-testid="aws-hub"> Explain: where a secrets hub fits (display only)</label>
 <p class="aws__note aws__hubnote" id="aws-hub-note" role="note" hidden data-testid="aws-hub-note"><b>Explainer, display only. This run does not use a hub.</b> A Privilege secrets hub (AWS Secrets Manager, Azure Key Vault, Delinea Secret Server or GCP Secrets Manager) holds credentials outside the agent, and Privilege describes the AI gateway as injecting the credential a resource needs at request time. Ping's docs cover hubs for checking out secrets by policy; how a hub secret reaches an agent request is not documented, so this explainer shows where a hub would sit, not how it works. Where the credential for this AWS agent comes from is set in Privilege, and this app cannot read it.</p>
-<ol class="aws__flow" aria-label="Path from the custodian to the AWS agent">
+<ol id="aws-flow" class="aws__flow" aria-label="Path from the custodian to the AWS agent">
 ${node('custodian', 'Custodian', 'Sample custodian', "Whose identity the agent key's actions are attributed to: a user or a federated identity. Set in the Agent Registry.")}
 ${node('main', 'Main agent', 'Main agent', 'Acts for the custodian. Sends the A2A message with its own key, never the custodian\'s sign-in.')}
 ${node('gateway', 'AI Gateway', 'AI Gateway', 'Checks the key, the a2a scope and the Remote Agent grant, screens the message, then forwards it.', '<span class="aws__hubchip" id="aws-hub-chip" hidden>Explainer: credential from a secrets hub</span>')}
@@ -165,7 +165,7 @@ var routeSeq=0;function loadRoute(){var seq=++routeSeq;fetch('/status').then(fun
 }).catch(function(){document.getElementById('aws-mode').textContent='Could not read the route settings from the main agent.'})}
 loadRoute();window.addEventListener('paad:mode',loadRoute);
 
-var trace=document.getElementById('aws-trace'),answer=document.getElementById('aws-answer'),form=document.getElementById('aws-form'),input=document.getElementById('aws-input'),send=document.getElementById('aws-send');
+var trace=document.getElementById('aws-trace'),answer=document.getElementById('aws-answer'),form=document.getElementById('aws-form'),input=form.querySelector('[data-controller-input],#aws-input'),send=document.getElementById('aws-send');
 var empty=trace.textContent,inflight=null,refused=false;
 function refusalStatus(t){return t.kind==='error'&&[400,401,403,429].includes(Number(t.wire&&t.wire.status))}
 function clearView(){answer.textContent='';answer.className='aws__answer';trace.textContent='';resetFlow()}
@@ -203,6 +203,7 @@ function addStep(t){
 }
 var reel=window.Reel?window.Reel.attach(document.getElementById('aws-reel')):null;
 function onTrace(t){
+  if(window.__tabAdapters&&window.__tabAdapters.aws)window.__tabAdapters.aws.trace(t);
   addStep(t);
   if(reel)reel.add(t);
   if(t.kind==='card'){setState('gateway',simulated?'ok':'working',simulated?'simulated':undefined)}
@@ -221,6 +222,7 @@ async function run(text,refusal){
   refused=false;
   var ctl=new AbortController();inflight=ctl;
   window.dispatchEvent(new CustomEvent('paad:run-start'));
+  if(window.__tabAdapters&&window.__tabAdapters.aws)window.__tabAdapters.aws.start(text);
   setState('custodian','ok','acting');setState('main','working');busy(true);
   if(typeof verdict==='function')verdict('Working…','info');
   try{
@@ -241,16 +243,16 @@ async function run(text,refusal){
         if(data){
           var p=JSON.parse(data);
           if(ev==='trace'){if(p.kind==='error'){refused=refusalStatus(p);if(!refused)failed=true}onTrace(p)}
-          else if(ev==='token'){answer.textContent+=String(p.text||'')}
-          else if(ev==='error'){failed=failed||!refused;answer.className='aws__answer is-error';answer.textContent=String(p.error||'The run failed.')}
+          else if(ev==='token'){if(window.__tabAdapters&&window.__tabAdapters.aws)window.__tabAdapters.aws.token(p.text);answer.textContent+=String(p.text||'')}
+          else if(ev==='error'){failed=failed||!refused;if(window.__tabAdapters&&window.__tabAdapters.aws)window.__tabAdapters.aws.error(p.error||'The run failed.',refused?'refused':'error');answer.className='aws__answer is-error';answer.textContent=String(p.error||'The run failed.')}
         }
         cut=buf.indexOf('\n\n');
       }
     }
     if(!answer.textContent.trim()){failed=true;answer.className='aws__answer is-error';answer.textContent='The run ended without an answer.'}
   }catch(err){
-    failed=true;if(!ctl.signal.aborted){if(typeof verdict==='function')verdict('Request failed: '+err.message,'deny');if(started){answer.className='aws__answer is-error';answer.textContent='Request failed: '+err.message;setState('main','error','stopped')}}
-  }finally{if(inflight===ctl){inflight=null;busy(false);if(!ctl.signal.aborted){input.focus();if(typeof verdict==='function'&&started)verdict(failed?'Run stopped. See the error above.':refused?'Run complete. Read the refusal and its evidence.':'Run complete. Read the response and its evidence.',failed||refused?'deny':'ok')}}window.dispatchEvent(new CustomEvent('paad:run-end',{detail:{ok:!failed&&!ctl.signal.aborted}}));if(started&&!ctl.signal.aborted)window.dispatchEvent(new CustomEvent('paad:run-done'))}
+    failed=true;if(!ctl.signal.aborted){if(window.__tabAdapters&&window.__tabAdapters.aws)window.__tabAdapters.aws.error('Request failed: '+err.message);if(typeof verdict==='function')verdict('Request failed: '+err.message,'deny');if(started){answer.className='aws__answer is-error';answer.textContent='Request failed: '+err.message;setState('main','error','stopped')}}
+  }finally{var end={detail:{ok:!failed&&!ctl.signal.aborted}};if(window.__tabAdapters&&window.__tabAdapters.aws)window.__tabAdapters.aws.finish(end);if(inflight===ctl){inflight=null;busy(false);if(!ctl.signal.aborted){input.focus();if(typeof verdict==='function'&&started)verdict(failed?'Run stopped. See the error above.':refused?'Run complete. Read the refusal and its evidence.':'Run complete. Read the response and its evidence.',failed||refused?'deny':'ok')}}window.dispatchEvent(new CustomEvent('paad:run-end',end));if(started&&!ctl.signal.aborted)window.dispatchEvent(new CustomEvent('paad:run-done'))}
 }
 /* One request at a time: Send and the suggested questions are off while a run is in flight, and run() refuses on its own. */
 function busy(on){send.disabled=on;document.querySelectorAll('.aws__prompts button').forEach(function(b){b.disabled=on});refuse.disabled=on}

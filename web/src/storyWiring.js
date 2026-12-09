@@ -7,7 +7,7 @@
 
 import { STEPS, P2_SUM, P2_SUM2 } from './storyScript.js';
 
-const INPUTS = { review: { input: '#input', send: '#send' }, aws: { input: '#aws-input', send: '#aws-send' }, bedrock: { input: '#bedrock-input', send: '#bedrock-send' } };
+const INPUTS = { review: { input: '#input-react', send: '#review-app [data-testid=composer-send]' }, aws: { input: '#aws-input', send: '#aws-app [data-testid=composer-send]' }, bedrock: { input: '#bedrock-input', send: '#bedrock-app [data-testid=composer-send]' } };
 const text = (el) => (el && el.textContent ? el.textContent.trim() : '');
 
 /** The first sentence, never cut mid-word (the video's first_sentence). */
@@ -64,12 +64,16 @@ export function createHost({ win = window, doc = document, mode = () => 'mock', 
       if (!step.prompt || !step.prompt.text) return;
       const input = q(step.target);
       if (!input) return;
-      input.value = step.prompt.text;
+      // React owns the shared composer's value: use its prototype setter so the input event updates that state too.
+      const setter = Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value')?.set;
+      if (setter) setter.call(input, step.prompt.text); else input.value = step.prompt.text;
       input.dispatchEvent(new win.Event('input', { bubbles: true }));
     },
     send(step) {
       if (step.prompt && step.prompt.press) { click(q(step.prompt.press)); return; }
-      click(q(INPUTS[step.tab || (q('#panel-bedrock:not([hidden])') ? 'bedrock' : q('#panel-aws:not([hidden])') ? 'aws' : 'review')].send));
+      const tab = step.tab || (q('#panel-bedrock:not([hidden])') ? 'bedrock' : q('#panel-aws:not([hidden])') ? 'aws' : 'review');
+      // Compatibility outlines remain in the DOM; click the visible shared composer.
+      click(q(INPUTS[tab].send) || q(INPUTS[tab].send.replace(/#(?:review|aws|bedrock)-app /, "")));
     },
     switchTab(tab) {
       // The shell owns collapsed and desktop navigation. Never click a nav link that may be display:none.
@@ -82,13 +86,32 @@ export function createHost({ win = window, doc = document, mode = () => 'mock', 
 }
 
 // ---- finding what a bubble points at
-const frameByTitle = (doc, root, title) => [...doc.querySelectorAll(`${root} .reel__frame`)].find((f) => text(f.querySelector('.reel__title')) === title) || null;
+// A run event settles before React's event batch has necessarily committed. Give its output one short,
+// bounded render window; an absent result is still skipped by the engine, never replaced with older evidence.
+const afterRun = (key) => ['p1_answer', 'inj_a_through', 'inj_a_blocked', 'inj_b_leaked'].includes(key);
+const waitForTarget = async (target, host, waitMs, pollMs) => {
+  for (let waited = 0; !target() && waited < waitMs; waited += pollMs) await host._sleep(pollMs);
+  return !!target();
+};
+const waitForPopout = async (target, host, waitMs, pollMs) => {
+  // target() returns this step's frame even before its detail opens; do not mistake stale detail for readiness.
+  for (let waited = 0; !target() && waited < waitMs; waited += pollMs) await host._sleep(pollMs);
+  return !!target();
+};
+// Every working tab uses the visible shared Sequence / MovieReel. The legacy reels stay hidden controller mirrors.
+const sharedFrame = (doc, title) => {
+  const byTitle = (root, selector, titleSelector) => [...doc.querySelectorAll(`${root} ${selector}`)].find((f) => text(f.querySelector(titleSelector)) === title);
+  return byTitle('#evpanel', '[data-testid^=frame-]', '.rl2-thumb__t')
+    || [...doc.querySelectorAll('#evpanel .sq-row')].find((f) => /^Step \d+ [,·] /.test(f.getAttribute('aria-label') || '')
+      && f.getAttribute('aria-label').split(/ [,·] /)[1].split(', ')[0] === title) || null;
+};
+const frameByTitle = (doc, root, title) => sharedFrame(doc, title);
 const lastOf = (doc, sel) => { const all = doc.querySelectorAll(sel); return all.length ? all[all.length - 1] : null; };
 const BLOCKED = /content_blocked|blocked by security policy/i;   // the video's own test for "the gateway blocked it"
 
 // The page-state checks take.py makes before it claims a result. Mock skips the sum checks (its stand-in answers in its own words), as the video's sample does.
 function checks(doc, host) {
-  const answer = () => text(doc.getElementById('aws-answer'));
+  const answer = () => text(lastOf(doc, '#aws-app [data-testid=turn-answer-text]'));
   const state = (id) => text(doc.getElementById(`aws-s-${id}`));
   const bk = (id) => { const n = doc.getElementById(`bedrock-n-${id}`); return { state: n ? n.dataset.state : '', word: text(doc.getElementById(`bedrock-s-${id}`)) }; };
   return {
@@ -103,23 +126,50 @@ function checks(doc, host) {
   };
 }
 
-function targetFor(doc, t, host) {
+function targetFor(doc, t, host, win = window) {
   if (!t) return null;
   if (typeof t === 'string') return t;
   if (t.frame) return () => frameByTitle(doc, t.root, t.frame);
-  if (t.lastMessage) {   // the newest chat message, and only if it is an answer: a failed run leaves an error message there
-    return () => { const e = lastOf(doc, '#messages .message'); return e && e.classList.contains(t.lastMessage) ? e : null; };
+  if (t.lastMessage) {   // the newest shared agent answer; an error is never quoted as an answer
+    return () => { const e = lastOf(doc, '#review-app [data-testid=turn-answer-text]'); const turn = win.__storyReviewStore?.turns.at(-1); return e && turn && turn.status !== 'error' ? e : null; };
   }
-  if (t.lastTurn) {   // the newest injection turn on that key, and only if the page shows that outcome for it
-    return () => { const e = lastOf(doc, `#messages .inj-turn[data-guard=${t.guard}]`); return e && e.dataset.outcome === t.lastTurn ? e : null; };
+  if (t.lastTurn) {   // the newest injection run only: the label belongs to this key, even when the guardrail was off
+    return () => {
+      const turn = win.__storyReviewStore?.turns.at(-1);
+      const list = lastOf(doc, '#review-app [data-testid=turn] .injection-turns');
+      const e = t.guard === 'unguarded' ? list?.firstElementChild : list?.lastElementChild;
+      if (!turn?.injectionTurns?.length || e?.parentElement?.children.length !== turn.injectionTurns.length) return null;
+      const outcome = e?.dataset.outcome;
+      // Paired "through, then blocked" and the one guarded-key run deliberately speak to different outcomes.
+      return turn.injectionTurns.length === (t.guard === 'guarded' && t.lastTurn === 'leaked' ? 1 : 2) && outcome === t.lastTurn ? e : null;
+    };
   }
   if (t.selector) {
     const check = t.check ? checks(doc, host)[t.check] : null;
+    if (t.sharedAnswer) return () => {
+      const store = win.__storyAwsStore, turn = store?.turns.at(-1);
+      const e = lastOf(doc, '#aws-app [data-testid=turn-answer-text]');
+      return e && turn && turn.status !== 'error' && (!check || check()) ? e : null;
+    };
+    if (t.sharedBlocked) return () => {
+      const hops = win.__storyBedrockStore?.run.hops || [];
+      const e = hops.some((h) => h.verdict === 'deny') ? doc.querySelector('#bedrock-app [data-testid=verdict-banner]') : null;
+      return e && (!check || check()) ? e : null;
+    };
+    if (t.sharedResult) return () => {
+      const hop = win.__storyAwsStore?.run.hops.find((h) => h.kind === 'result-hop');
+      return hop && (!check || check()) ? sharedFrame(doc, hop.title) : null;
+    };
     return () => { const e = doc.querySelector(t.selector); return e && !(t.unless && e.classList.contains(t.unless)) && (!check || check()) ? e : null; };
   }
   if (t.last) {
     return () => {
-      if (t.only === 'blocked' && !BLOCKED.test(text(doc.getElementById('trace')))) return null;   // do not call a failed run a block
+      if (t.only === 'blocked') {
+        const store = win.__storyReviewStore;
+        const sharedBlock = store ? (store.run.hops || []).some((h) => h.verdict === 'deny' && BLOCKED.test(`${h.label} ${h.detail} ${h.response}`)) : BLOCKED.test(text(doc.getElementById('trace')));
+        // A denied transport step is not a guardrail block. With the shared view, both the visible verdict and actual block detail must agree.
+        if (!sharedBlock) return null;
+      }
       return lastOf(doc, t.last) || (t.fallback ? lastOf(doc, t.fallback) : null);
     };
   }
@@ -129,39 +179,73 @@ function targetFor(doc, t, host) {
 // ---- the reel pop-outs: open a frame's detail, point at one section of it, close it again
 function popoutHooks(doc, win, po, host) {
   let scrollTimer = null;
-  // The page's Reel builds its dialog once and only hides it on close, so a dialog in the DOM is not an open one.
-  const openDialog = () => { const d = doc.querySelector('.reel-dialog'); const bd = d && d.closest('.reel-backdrop'); return d && !(bd && bd.hidden) ? d : null; };
-  const section = (dlg) => [...dlg.querySelectorAll('.reel-sec')].find((s) => text(s.querySelector('h4')) === po.section) || dlg;
+  // All three working tabs now select the shared kit's own step detail.
+  const review = true;
+  const openDialog = () => {
+    if (review) {
+      const n = frameByTitle(doc, po.root, po.frame)?.getAttribute('data-hop-index') || frameByTitle(doc, po.root, po.frame)?.getAttribute('aria-label')?.match(/^Step (\d+)[,·]/)?.[1];
+      const d = doc.querySelector('#evpanel [data-testid=step-detail]');
+      // A reel's title is a short label; shared StepDetailPanel's own aria-label carries the hop number.
+      return d && d.getAttribute('aria-label') === `Step ${n} detail` ? d : null;
+    }
+    const d = doc.querySelector('.reel-dialog'); const bd = d && d.closest('.reel-backdrop'); return d && !(bd && bd.hidden) ? d : null;
+  };
+  const section = (dlg) => {
+    // The kit owns one Request/Response column. Its decoders and JSON panes hold these recorded fields; retain the caption's semantic target.
+    const title = ({ 'The call': 'Request', 'What came back': 'Response', 'The token': 'Response', 'The challenge': 'Response' })[po.section] || po.section;
+    const col = [...dlg.querySelectorAll('.sdp__col')].find((s) => [...s.querySelectorAll('h4')].some((h) => text(h) === title));
+    if (!col) return dlg;
+    const heading = [...col.querySelectorAll('h4')].find((h) => text(h) === title);
+    heading.id ||= `story-evidence-${title.toLowerCase()}`;
+    return heading;
+  };
+  // The shared Sequence is SVG: its <g role=button> has no HTMLElement.click() in any browser.
+  // Play's untrusted-event rule applies here too; keep the page's own handler, not a second selection path.
+  const activate = (frame) => frame.dispatchEvent(new win.MouseEvent('click', { bubbles: true, composed: true }));
   return {
-    // No such frame in this run: null (the step is skipped). Frame there, pop-out not open yet: the frame itself (the engine's wait for the step ends, then before() opens it).
+    // No such frame in this run: null (the step is skipped). Frame there, pop-out not open yet: the frame itself (buildSteps waits, then before() opens it).
     target: () => { if (!frameByTitle(doc, po.root, po.frame)) return null; const dlg = openDialog(); return dlg ? section(dlg) : frameByTitle(doc, po.root, po.frame); },
     async before() {
       const frame = frameByTitle(doc, po.root, po.frame);
       if (!frame) return;   // this run has no such frame: the step is skipped quietly; only a frame that will not open is worth a warning
-      frame.scrollIntoView({ block: 'nearest' }); frame.click();
-      for (let i = 0; i < 30 && !openDialog(); i += 1) await host._sleep(100);
+      const selectFrame = () => { frame.scrollIntoView({ block: 'nearest' }); activate(frame); };
+      selectFrame();
+      await host._sleep(100); // one in-flight reveal commit may supersede this explicit Story selection
+      for (let i = 0; i < 30 && !openDialog(); i += 1) {
+        await host._sleep(100);
+        // A pending controller effect can replace this explicit selection. Reassert only the frame this Story step requested.
+        if (!openDialog()) selectFrame();
+      }
       if (!openDialog()) throw new Error('the pop-out did not open');
       await host._sleep(host._settleMs);
       if (po.scrollAfter) {   // a long table: scroll the pop-out while the bubble is up, so the rest is seen
         scrollTimer = setTimeout(() => { const b = doc.querySelector('.reel-dialog__body'); if (b && b.scrollTo) b.scrollTo({ top: b.scrollHeight, behavior: 'smooth' }); }, po.scrollAfter * 1000);
       }
     },
-    after() { clearTimeout(scrollTimer); if (win.Reel && win.Reel.close) win.Reel.close(); },
+    after() { clearTimeout(scrollTimer); if (review) doc.querySelector('#evpanel [aria-label="Close step detail"]')?.click(); else if (win.Reel && win.Reel.close) win.Reel.close(); },
   };
 }
 
 // ---- the live fact lines a bubble shows (what the video's take read from the page)
-function linesFor(doc, step) {
-  const agentAnswer = () => { const e = lastOf(doc, '#messages .message'); return e && e.classList.contains('agent') ? text(e) : ''; };
+function linesFor(doc, step, win = window) {
+  const agentAnswer = () => { const e = lastOf(doc, '#review-app [data-testid=turn-answer-text]'); return win.__storyReviewStore?.turns.at(-1)?.status !== 'error' ? text(e) : ''; };
   const states = () => ['custodian', 'main', 'gateway', 'aws'].map((id) => `${id}: ${text(doc.getElementById(`aws-s-${id}`))}`).join(' · ');
   if (step.askLine) return () => [step.askLine];
   switch (step.lines) {
-    case 'redacted': return () => { const t = text(doc.getElementById('trace')); if (!t.includes('REDACTED')) return []; return t.includes('simulated (no model call)') ? ['the recorded shape shows the email as [REDACTED:pii]'] : ['the email came back as [REDACTED:pii]']; };
+    case 'redacted': return () => {
+      const store = win.__storyReviewStore;
+      const hops = store ? (store.run.hops || []) : [];
+      const t = store ? hops.map((h) => `${h.label} ${h.detail} ${h.response}`).join('\n') : text(doc.getElementById('trace'));
+      if (!t.includes('REDACTED')) return [];
+      // Caption provenance belongs to the retained hops, not the currently selected mode (which may have changed since this run).
+      const simulated = store ? hops.length > 0 && hops.every((h) => h.source === 'mock') : t.includes('simulated (no model call)');
+      return [simulated ? 'the recorded shape shows the email as [REDACTED:pii]' : 'the email came back as [REDACTED:pii]'];
+    };
     case 'answer1': return () => [firstSentence(agentAnswer())];
     case 'routeMode': return () => [firstSentence(text(doc.getElementById('aws-mode')))];
-    case 'answeredIn': return () => { const at = text(doc.querySelector('#aws-trace li[data-kind=result] .aws__at')); return at ? [`answered in ${at}`] : []; };
+    case 'answeredIn': return () => { const at = win.__storyAwsStore?.run.hops.find((h) => h.kind === 'result-hop')?.fact; return at ? [`answered in ${at}`] : []; };
     case 'flowStates': return () => [states()];
-    case 'answer2': return () => [firstSentence(text(doc.getElementById('aws-answer')))];
+    case 'answer2': return () => [firstSentence(text(lastOf(doc, '#aws-app [data-testid=turn-answer-text]')))];
     case 'bedrockPerms': return () => { const shown = [...doc.querySelectorAll('#bedrock-perms li')].filter((li) => !li.hidden).map((li) => text(li.querySelector('code')).split(' ')[0]); return shown.length ? [`shown now: ${shown.join(', ')}`] : []; };
     default: return undefined;
   }
@@ -191,13 +275,26 @@ export function buildSteps({ captions, host, doc = document, win = window, scrip
       if (s.target && s.target.open) {   // a <details> to open first (the observability drawer); nothing to close afterwards
         step.before = async () => { const d = doc.querySelector(s.target.open); if (d) d.open = true; await host._sleep(150); };
       }
-      if (s.popout) Object.assign(step, popoutHooks(doc, win, s.popout, host));
-      else step.target = targetFor(doc, s.target, host);
+      if (s.popout) {
+        Object.assign(step, popoutHooks(doc, win, s.popout, host));
+        const target = step.target, before = step.before;
+        step.before = async () => { await waitForPopout(target, host, s.frameTimeoutMs ?? 10000, 50); await before(); };
+      } else step.target = targetFor(doc, s.target, host, win);
+      // A run's event listeners may enqueue its React commit just after the engine resolves.
+      if (['answer', 'second_answer', 'b_denied_blocked'].includes(s.key)) {
+        const target = step.target, before = step.before;
+        step.before = async () => { await waitForTarget(target, host, host._settleMs, 20); if (before) await before(); };
+      }
+      if (afterRun(s.key)) {
+        const target = step.target;
+        const before = step.before;
+        step.before = async () => { await waitForTarget(target, host, host._settleMs, 20); if (before) await before(); };
+      }
       if (s.key.startsWith('inj_')) {   // the injection panel is a closed <details>: open it before a bubble points into it
         const before = step.before;
         step.before = async () => { const d = doc.getElementById('inj'); if (d) d.open = true; if (before) await before(); };
       }
-      const lines = linesFor(doc, s);
+      const lines = linesFor(doc, s, win);
       if (lines) step.lines = lines;
     }
     if (s.key === 'closing') {   // the simulated run never claims a live one: its two replaced lines come from the Mock wording

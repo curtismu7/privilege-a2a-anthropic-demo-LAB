@@ -9,7 +9,8 @@ const page = renderPage();
 
 test('the server panels belong to ShellBar navigation, with only review visible initially', () => {
   assert.match(page, /<main id="panel-review" role="tabpanel" aria-label="A2A with remote agents">/);
-  assert.match(page, /<section id="panel-aws" class="aws" role="tabpanel" aria-label="Custodian to AWS agent" hidden/);
+  assert.match(page, /<section id="panel-aws-legacy" class="aws" aria-hidden="true"/);
+  assert.match(page, /<main id="panel-aws" role="tabpanel" aria-label="Custodian to AWS agent" hidden><h2 class="sr-only">Custodian to AWS agent<\/h2><div id="aws-root"><\/div><\/main>/);
   assert.match(page, /id="panel-bedrock"[^>]*aria-label="Gateway to Bedrock \(IAM\)"[^>]*hidden/);
   assert.match(page, /id="panel-about"[^>]*aria-label="About this demo"[^>]*hidden/);
   assert.ok(!page.includes('role="tablist"') && !page.includes('id="tab-'));
@@ -42,6 +43,14 @@ test('the text size and the theme are applied from the head before first paint, 
   assert.match(head, /\{S:'14px',M:'16px',L:'18px'\}\[localStorage\.getItem\('pa2a\.font'\)\][^<]*setProperty\('--fs',f\)/);
   assert.ok(!page.includes('id="font-select"') && !page.includes('id="theme-select"'), 'the old hand-written selects are gone; the vendored TopMenu renders them');
   assert.ok(head.includes('<script type="module" src="/web/assets/topmenu.js"></script>'));
+});
+
+test('the hidden controller and visible composer inputs have distinct ids, with matching legacy labels', () => {
+  for (const tab of ['aws', 'bedrock']) {
+    assert.ok(page.includes(`id="${tab}-controller-input" data-controller-input`));
+    assert.ok(page.includes(`for="${tab}-controller-input"`));
+    assert.ok(!page.includes(`for="${tab}-input"`));
+  }
 });
 
 test('the suggested questions are buttons and the markup has no inline style', () => {

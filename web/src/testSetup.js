@@ -2,7 +2,12 @@ import "@testing-library/jest-dom/vitest";
 
 // jsdom has no layout observers or scrolling. Shared Story tests read these browser APIs and mock their effects.
 globalThis.ResizeObserver = globalThis.ResizeObserver || class { observe() {} unobserve() {} disconnect() {} };
+globalThis.DOMMatrixReadOnly = globalThis.DOMMatrixReadOnly || class { constructor() { this.m22 = 1; } };
 if (typeof window !== "undefined") {
+  Object.defineProperties(window.HTMLElement.prototype, {
+    offsetWidth: { configurable: true, get() { return 200; } },
+    offsetHeight: { configurable: true, get() { return 80; } },
+  });
   window.Element.prototype.scrollIntoView = window.Element.prototype.scrollIntoView || function scrollIntoView() {};
   window.scrollTo = () => {};
 }
