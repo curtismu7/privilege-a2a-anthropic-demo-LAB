@@ -21,7 +21,8 @@ for (const tab of ["aws", "bedrock"]) {
   if (target) createRoot(target).render(<TabPage tab={tab} />);
 }
 const inj = document.getElementById("inj");
-if (inj) { const slot = document.createElement("div"); slot.id = "injection-panel-slot"; inj.parentNode.insertBefore(slot, inj); slot.appendChild(inj); document.body.appendChild(slot); }
+// Park the classic injection panel on the body, out of the markup React replaces; ReviewPage re-attaches it to its own slot.
+if (inj) document.body.appendChild(inj);
 
 // ShellBar draws the whole bar, including the server panels' navigation; the page owns the rendered content.
 createRoot(document.getElementById("shell-bar-root")).render(<Shell />);

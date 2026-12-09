@@ -237,3 +237,18 @@ describe("review page and its existing-controller adapter", () => {
     expect(adapter.store.draft).toBe("");
   });
 });
+
+describe("the classic injection panel survives the page remounting its slot", () => {
+  test("it is attached to the slot, re-attached after a remount, and returned to the body when the page goes", () => {
+    document.body.insertAdjacentHTML("beforeend", '<section id="inj" data-run-ready="yes"></section>');
+    const first = render(<ReviewPage />);
+    const node = document.getElementById("inj");
+    expect(node.parentElement.id).toBe("injection-react-slot");
+    first.unmount();
+    expect(document.getElementById("inj")).toBe(node);              // never left detached
+    expect(node.parentElement).toBe(document.body);
+    render(<ReviewPage />);
+    expect(document.getElementById("inj")).toBe(node);              // the same node, so its handlers and ids still work
+    expect(node.parentElement.id).toBe("injection-react-slot");
+  });
+});

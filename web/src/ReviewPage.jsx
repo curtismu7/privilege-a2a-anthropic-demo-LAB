@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AgentColumn from "./agent-run/AgentColumn.jsx";
 import EvidenceColumn from "./agent-run/EvidenceColumn.jsx";
 import AgentRunLayout from "./agent-run/AgentRunLayout.jsx";
@@ -21,7 +21,15 @@ export default function ReviewPage() {
   const store = useMemo(() => new ReviewStore(() => redraw((x) => x + 1)), []);
   const mounted = useRef(false); useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   store.notify = () => { if (mounted.current) redraw((x) => x + 1); };
-  const page = useRef(null), injection = useRef(null);
+  const page = useRef(null), injectionNode = useRef(null);
+  // The injection panel is the classic script's own node (its handlers and ids stay in use). This callback ref re-attaches that node every
+  // time the slot is mounted, including a remount, and hands it back to the body when the slot goes, so it is never left detached.
+  const injectionSlot = useCallback((slot) => {
+    const node = document.getElementById("inj") || injectionNode.current;
+    if (!node) return;
+    injectionNode.current = node;
+    if (slot) { if (!slot.contains(node)) slot.appendChild(node); } else if (!document.body.contains(node) || node.parentNode?.id === "injection-react-slot") document.body.appendChild(node);
+  }, []);
   const [selected, setSelected] = useState(null);
   if (!window.__reviewAdapter) {
     // Installed before the existing classic scripts run. They still own fetch, sessions and paad:*; this is their read-only event mirror.
@@ -70,7 +78,6 @@ export default function ReviewPage() {
     scope();
     return () => { window.removeEventListener("paad:tab", navigate); observer.disconnect(); };
   }, []);
-  useEffect(() => { const panel = document.getElementById("injection-panel-slot"); if (injection.current && panel && !injection.current.contains(panel)) injection.current.appendChild(panel); });
   const send = () => {
     const text = store.draft.trim(); if (!text || store.busy || !store.legacyInput) return;
     // Every unedited preset preserves the original review, AWS or no-request teaching route.
@@ -116,7 +123,7 @@ export default function ReviewPage() {
   return <div ref={page} id="review-app" className="review-app" data-mode={store.mode} data-evidence={store.run.hops.map((h) => `${h.label} ${h.detail} ${h.response}`).join("\n")}>
     <header className="review-intro"><h1>A2A with remote agents</h1><span className="tag" data-state={store.mode === "real" ? "info" : "ok"}>{store.mode === "real" ? "Real" : "Mock"}</span><p>{INTRO}</p><button type="button" onClick={reset}>Clear conversation</button></header>
     <AgentRunLayout labId="privilege-a2a-anthropic-demo" onStartOver={reset}
-      agent={<AgentColumn live={live} agent={{ initials: "AC", name: "Access-review concierge", actingFor: `${AIRLINE.name} visitors` }} status={busy ? "running" : (store.active ? store.active.refused : store.turns.at(-1)?.outcome === "DENY") ? "refused" : "ready"} now={nowOf(live)} starter={{ title: "Ask me who has access", blurb: `Hello, I'm the access-review concierge for ${AIRLINE.name}. Choose a question below or type your own. I hand the data work to a remote analyst and show what each layer did.` }} turns={turns} scrollKey={live.last?.n} panel={<div ref={injection} id="injection-react-slot" />} picker={pickerProps} composer={{ kind: "chat", inputId: "input-react", value: store.draft, onChange: (v) => store.setDraft(v), onSubmit: send, running: busy, history: store.turns.filter((t) => !t.question).map((t) => t.you), placeholder: "Ask who has access to what", maxLength: 2000 }} />}
+      agent={<AgentColumn live={live} agent={{ initials: "AC", name: "Access-review concierge", actingFor: `${AIRLINE.name} visitors` }} status={busy ? "running" : (store.active ? store.active.refused : store.turns.at(-1)?.outcome === "DENY") ? "refused" : "ready"} now={nowOf(live)} starter={{ title: "Ask me who has access", blurb: `Hello, I'm the access-review concierge for ${AIRLINE.name}. Choose a question below or type your own. I hand the data work to a remote analyst and show what each layer did.` }} turns={turns} scrollKey={live.last?.n} panel={<div ref={injectionSlot} id="injection-react-slot" />} picker={pickerProps} composer={{ kind: "chat", inputId: "input-react", value: store.draft, onChange: (v) => store.setDraft(v), onSubmit: send, running: busy, history: store.turns.filter((t) => !t.question).map((t) => t.you), placeholder: "Ask who has access to what", maxLength: 2000 }} />}
       evidence={<EvidenceColumn active={!page.current?.hidden} hops={store.run.hops} shown={live.shown} started={store.run.hops.length > 0} stale={Boolean(store.active && !store.active.hops.length && store.run.hops.length)} lead={store.run.hops.some((h) => h.source === "stubbed-real") ? <p className="ev-muted" data-testid="evidence-provenance">Stubbed upstreams: no tenant, gateway or model was called. Evidence comes from the lab's stubbed adapter.</p> : store.run.hops.every((h) => h.source === "mock") && store.run.hops.length ? <p className="ev-muted" data-testid="evidence-provenance">Simulated: evidence comes from the lab's model-free Mock. No tenant, gateway or model was called.</p> : null} selected={selected} onSelect={(n) => { authoredSelection.current = n; setSelected(n); }} onCloseDetail={() => { authoredSelection.current = null; setSelected(null); }} working={busy} JsonView={Json} onReplay={live.replay} flowControls={live} onSkip={live.skip} runKey={store.run.key} real={store.mode === "real"} starterCast={CAST} decision={store.turns.at(-1)?.id === store.run.key && store.run.hops.some((h) => h.verdict === "deny") ? { outcome: "DENY", text: "A layer refused this request. Read the actual call and refusal details in the evidence." } : null} />} />
   </div>;
 }
