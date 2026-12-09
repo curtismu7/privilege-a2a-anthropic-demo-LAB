@@ -20,7 +20,7 @@ test('the prompts are in view: the type box, then Try one chips, then the All pr
 });
 
 test('a chip and a card both send through submit(); the How-to card sends nothing', () => {
-  assert.ok(page.includes("button.addEventListener('click',()=>{if(button.dataset.help){bubble('agent',injectionHelp);return}void submit("));
+  assert.ok(page.includes("button.addEventListener('click',()=>{if(button.dataset.help){bubble('agent',injectionHelp);if(window.__reviewAdapter)window.__reviewAdapter.help(injectionHelp);return}void submit("));
   for (const source of [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1] ?? '')) assert.doesNotThrow(() => new Function(source));
 });
 
@@ -41,8 +41,8 @@ test('the shared ShellBar owns one non-wrapping row and the phone sheet; lab CSS
   assert.match(shared, /\.sheet__nav a\s*\{[^}]*min-height:\s*44px/);
 });
 
-test('the recorded take never reads the greeting as an answer: a failed run leaves an error message, not a second agent message', () => {
+test('the recorded take reads only a shared evidence answer, never the legacy greeting or an error turn', () => {
   const take = readFileSync(new URL('../video/take.py', import.meta.url), 'utf8');
-  assert.ok(take.includes('#messages .message.agent:not(.greeting) >> nth=-1'));
-  assert.ok(!/#messages \.message\.agent(?!:not\(\.greeting\))/.test(take), 'every answer read skips the greeting');
+  assert.ok(take.includes("return page.inner_text(f\"#{tab}-app [data-testid=turn-answer-text] >> nth=-1\").strip()"));
+  assert.ok(!take.includes('#messages .message.agent'), 'the shared answer store omits the greeting and failed turns');
 });

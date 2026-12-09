@@ -11,7 +11,7 @@ test('the fifth card explains the injection demo and sends nothing to an agent',
   assert.equal(buttons.length, 5);
   assert.match(buttons[4], /class="p-help" data-help="injection"/);
   assert.ok(!buttons[4].includes('data-q='), 'it carries no question to send');
-  assert.ok(page.includes("if(button.dataset.help){bubble('agent',injectionHelp);return}void submit("), 'the help branch returns before submit');
+  assert.ok(page.includes("if(button.dataset.help){bubble('agent',injectionHelp);if(window.__reviewAdapter)window.__reviewAdapter.help(injectionHelp);return}void submit("), 'the help branch returns before submit');
 });
 
 test('the help text names the real switches and the real cause', () => {

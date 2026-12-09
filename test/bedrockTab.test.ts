@@ -13,8 +13,8 @@ test('ShellBar navigation owns the three panels, with Bedrock hidden after AWS',
   assert.ok(shell.indexOf('id: "review"') < shell.indexOf('id: "aws"') && shell.indexOf('id: "aws"') < shell.indexOf('id: "bedrock"'));
   assert.match(shell, /nav=\{\{ items: NAV, current: currentTab, onSelect: selectTab \}\}/);
   assert.match(page, /<main id="panel-review"[^>]*aria-label="A2A with remote agents"/);
-  assert.match(page, /<section id="panel-aws"[^>]*aria-label="Custodian to AWS agent"[^>]*hidden/);
-  assert.match(page, /<section id="panel-bedrock" class="aws bedrock" role="tabpanel" aria-label="Gateway to Bedrock \(IAM\)" hidden/);
+  assert.match(page, /<main id="panel-aws" role="tabpanel" aria-label="Custodian to AWS agent" hidden><h2 class="sr-only">Custodian to AWS agent<\/h2><div id="aws-root"><\/div><\/main>/);
+  assert.match(page, /<main id="panel-bedrock" role="tabpanel" aria-label="Gateway to Bedrock \(IAM\)" hidden><h2 class="sr-only">Gateway to Bedrock \(IAM\)<\/h2><div id="bedrock-root"><\/div><\/main>/);
   assert.ok(page.indexOf('id="panel-aws"') < page.indexOf('id="panel-bedrock"'), 'after the AWS panel, so the video\'s first-match selectors still find the AWS tab');
   assert.ok(page.indexOf(TABS_SCRIPT) > 0 && page.indexOf(TABS_SCRIPT) < page.indexOf(BEDROCK_TAB_SCRIPT));
 });
@@ -75,7 +75,7 @@ test('the Bedrock script compiles, builds no HTML from remote text, keeps its ne
   assert.ok(!/innerHTML|insertAdjacentHTML|document\.write|outerHTML/.test(BEDROCK_TAB_SCRIPT));
   assert.ok(!BEDROCK_TAB_SCRIPT.includes('${'));
   assert.ok(BEDROCK_TAB_SCRIPT.includes("buf.indexOf('\\n\\n')"));
-  assert.ok(BEDROCK_TAB_SCRIPT.includes("new CustomEvent('paad:run-start')") && BEDROCK_TAB_SCRIPT.includes("new CustomEvent('paad:run-end',{detail:{ok:!failed}})"));
+  assert.ok(BEDROCK_TAB_SCRIPT.includes("new CustomEvent('paad:run-start')") && BEDROCK_TAB_SCRIPT.includes("new CustomEvent('paad:run-end',end)") && BEDROCK_TAB_SCRIPT.includes('var end={detail:{ok:!failed&&!ctl.signal.aborted}}'));
   assert.ok(BEDROCK_TAB_SCRIPT.includes("fetch('/bedrock'"));
   for (const source of [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1] ?? '')) assert.doesNotThrow(() => new Function(source));
 });
@@ -131,7 +131,8 @@ test('the Bedrock tab text stays at 13px or more at every supported root size, a
   assert.ok(!/style=/.test(BEDROCK_PANEL_HTML));
 });
 
-test('the AWS tab panel is unchanged by the new tab', () => {
-  assert.ok(page.includes(AWS_PANEL_HTML));
+test('the AWS controller markup survives relocation; only its hidden input id changes', () => {
+  const legacy = AWS_PANEL_HTML.replace('<section id="panel-aws"', '<section id="panel-aws-legacy"').replace(' role="tabpanel" aria-label="Custodian to AWS agent" hidden data-testid="aws-panel"', ' aria-hidden="true"').replace('for="aws-input"', 'for="aws-controller-input"').replace('id="aws-input"', 'id="aws-controller-input" data-controller-input');
+  assert.ok(page.includes(legacy));
   assert.ok(!AWS_PANEL_HTML.includes('bedrock'));
 });

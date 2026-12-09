@@ -316,23 +316,30 @@ def main():
             else: log("tag: nothing matches", selector)
 
         def frame_sel(root, title):
-            return f"{root} .reel__frame:has(.reel__title:text-is('{title}'))"
+            # The three working tabs use the shared evidence kit. An absent row here is absent evidence, not a hidden legacy reel fallback.
+            return f"{root} [data-testid^='frame-']:has(.rl2-thumb__t:text-is('{title}')), {root} .sq-row[aria-label*=' · {title},']"
+
+        def titles():
+            # Sequence is the default shared view; its text carries the numbered title without duplicating the actor lanes.
+            return page.eval_on_selector_all("#evpanel .sq-row .sq-al", "els => els.map(e => e.textContent.replace(/^\\d+ · /, '').replace(/ · (?:Allowed|Refused|Error)$/, ''))")
+
+        def answer(tab):
+            return page.inner_text(f"#{tab}-app [data-testid=turn-answer-text] >> nth=-1").strip()
 
         def popout(frame, section=None, key=None, lines=None, sample_key=None, prefer="right", scroll_after=None):
-            """Open a reel frame, point a caption at one section of its pop-out, close it again with Esc."""
+            """Open a shared evidence step, point at its Request/Response evidence, and close that same detail."""
             if not page.locator(frame).count():
                 log("pop-out skipped, no such frame:", frame); return
             page.locator(frame).first.scroll_into_view_if_needed(); page.locator(frame).first.click()
-            page.wait_for_selector(".reel-dialog"); page.wait_for_timeout(500)
-            target = ".reel-dialog"
+            page.wait_for_selector("[data-testid=step-detail]"); page.wait_for_timeout(500)
+            target = "[data-testid=step-detail]"
             if section:
-                found = page.evaluate("t => { const s = [...document.querySelectorAll('.reel-sec')].find((x) => x.querySelector('h4').textContent === t); if (!s) return false; s.id = 'cm-sec'; return true; }", section)
+                heading = {"The call": "Request", "What came back": "Response", "The token": "Response", "The challenge": "Response"}.get(section, section)
+                found = page.evaluate("t => { const s = [...document.querySelectorAll('[data-testid=step-detail] .sdp__col')].find((x) => [...x.querySelectorAll('h4')].some((h) => h.textContent === t)); if (!s) return false; s.id = 'cm-sec'; return true; }", heading)
                 if found: target = "#cm-sec"
-                else: log("pop-out section not found:", section)
-            if scroll_after:   # a long table: scroll the pop-out while the caption is up so the rest is seen
-                page.evaluate("ms => setTimeout(() => { const b = document.querySelector('.reel-dialog__body'); if (b) b.scrollTo({top: b.scrollHeight, behavior: 'smooth'}); }, ms)", int(scroll_after * 1000 * (0.04 if REHEARSE else 1)))
+                else: log("pop-out section not found:", heading)
             if key: bubble(key, target, lines=lines, prefer=prefer, sample_key=sample_key)
-            page.keyboard.press("Escape"); page.wait_for_timeout(400)
+            page.locator("#evpanel [aria-label='Close step detail']").click(); page.wait_for_timeout(400)
             page.evaluate("() => window.__cm.clear()")
 
         def type_prompt(input_sel, text):
@@ -370,45 +377,45 @@ def main():
                 if not SAMPLE and app_mode != "real":
                     raise RuntimeError(f"the take needs Real mode (switch says {app_mode!r}); refusing to record a mock")
                 page.wait_for_timeout(1200)
-                bubble("p1_intro", "#chat", prefer="right")
-                type_prompt("#input", P1_Q1)
-                bubble("p1_prompt", "#input", lines=["asks: " + P1_Q1], prefer="above", secs=4.5)
+                bubble("p1_intro", "#review-app [data-testid=agent-column]", prefer="right")
+                # React owns the composer: its prototype setter + input event updates the same draft as typing, without changing controller routing.
+                page.evaluate("""([sel, text]) => { const e = document.querySelector(sel); const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; s.call(e, text); e.dispatchEvent(new Event('input', {bubbles:true})); }""", ["#input-react", P1_Q1])
+                bubble("p1_prompt", "#input-react", lines=["asks: " + P1_Q1], prefer="above", secs=4.5)
                 page.evaluate("() => window.__cm.clear()")
-                stamp("part1_question_1"); page.click("#send")
-                page.wait_for_selector("#reel-review .reel__frame", timeout=90000); page.wait_for_selector("#who .who-hop", timeout=90000)
-                page.wait_for_function("!document.getElementById('send').disabled", timeout=120000); page.wait_for_timeout(800)
-                titles1 = page.eval_on_selector_all("#reel-review .reel__title", "els => els.map(e => e.textContent)")
-                answer1 = (page.inner_text("#messages .message.agent:not(.greeting) >> nth=-1") if page.locator("#messages .message.agent:not(.greeting)").count() else "").strip()
+                stamp("part1_question_1"); page.click("#review-app [data-testid=composer-send]")
+                page.wait_for_selector("#evpanel [data-testid^='frame-']", timeout=90000); page.wait_for_selector("#review-app [data-testid=turn-answer-text]", timeout=90000)
+                page.wait_for_function("document.querySelector('#review-app [data-testid=composer-send]').getAttribute('aria-disabled') !== 'true'", timeout=120000); page.wait_for_timeout(800)
+                titles1 = titles()
+                answer1 = answer("review")
                 log("part 1 / prompt 1 frames:", titles1, "| answer:", answer1[:160])
                 ok1 = "Send the message" in titles1 and "Tool result" in titles1 and bool(answer1) and "Request failed" not in answer1
                 result.update(part1_frames=titles1, part1_answer=answer1[:300])
                 grab_obs(page, "part1_allowed")
-                bubble("p1_handoff", "#who", place="bl")
-                popout(frame_sel("#reel-review", "Send the message"), "The call", "p1_message")
+                bubble("p1_handoff", frame_sel("#evpanel", "Send the message"), place="bl")
+                popout(frame_sel("#evpanel", "Send the message"), "The call", "p1_message")
                 if "Call the tool" in titles1:
-                    page.locator(frame_sel("#reel-review", "Call the tool")).first.scroll_into_view_if_needed()
-                    tag(frame_sel("#reel-review", "Call the tool"), "cm-mcp-frame")
+                    page.locator(frame_sel("#evpanel", "Call the tool")).first.scroll_into_view_if_needed()
+                    tag(frame_sel("#evpanel", "Call the tool"), "cm-mcp-frame")
                     bubble("p1_mcp", "#cm-mcp-frame", prefer="below")
-                redacted = page.evaluate("() => document.getElementById('trace').textContent.includes('REDACTED')")
-                popout(frame_sel("#reel-review", "Tool result"), "What came back", "p1_redacted", lines=["the email came back as [REDACTED:pii]"] if redacted else None)
+                redacted = page.evaluate("() => document.getElementById('review-app').dataset.evidence.includes('REDACTED')")
+                popout(frame_sel("#evpanel", "Tool result"), "What came back", "p1_redacted", lines=["the email came back as [REDACTED:pii]"] if redacted else None)
                 log("part 1: redaction marker in trace:", redacted)
-                tag("#messages .message.agent:not(.greeting) >> nth=-1", "cm-answer1")
+                tag("#review-app [data-testid=turn-answer-text] >> nth=-1", "cm-answer1")
                 bubble("p1_answer", "#cm-answer1", prefer="right", lines=[first_sentence(answer1)])
                 page.evaluate("() => window.__cm.clear()")
                 # the refused question
-                type_prompt("#input", P1_Q2)
-                bubble("p1_refuse_prompt", "#input", lines=["asks: " + P1_Q2], prefer="above", secs=4.5)
+                page.evaluate("""([sel, text]) => { const e = document.querySelector(sel); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, text); e.dispatchEvent(new Event('input', {bubbles:true})); }""", ["#input-react", P1_Q2])
+                bubble("p1_refuse_prompt", "#input-react", lines=["asks: " + P1_Q2], prefer="above", secs=4.5)
                 page.evaluate("() => window.__cm.clear()")
-                stamp("part1_question_2"); page.click("#send")
-                page.wait_for_function("document.querySelectorAll('#trace .trace.error').length > 0 || !document.getElementById('send').disabled", timeout=120000)
-                page.wait_for_function("!document.getElementById('send').disabled", timeout=120000); page.wait_for_timeout(800)
-                titles2 = page.eval_on_selector_all("#reel-review .reel__title", "els => els.map(e => e.textContent)")
-                blocked = page.evaluate("() => /content_blocked|blocked by security policy/i.test(document.getElementById('trace').textContent)")
+                stamp("part1_question_2"); page.click("#review-app [data-testid=composer-send]")
+                page.wait_for_function("document.querySelector('#review-app [data-testid=composer-send]').getAttribute('aria-disabled') !== 'true'", timeout=120000); page.wait_for_timeout(800)
+                titles2 = titles()
+                blocked = page.evaluate("() => /content_blocked|blocked by security policy/i.test(document.getElementById('review-app').dataset.evidence)")
                 log("part 1 / prompt 2 frames:", titles2, "| blocked marker in trace:", blocked)
                 result.update(part1_blocked=blocked, part1_frames_2=titles2, part1_redacted=redacted)
                 grab_obs(page, "part1_blocked")
                 ok1 = ok1 and (blocked or SAMPLE)
-                tag("#trace .trace.error >> nth=-1", "cm-blocked") if page.locator("#trace .trace.error").count() else tag("#reel-review .reel__frame >> nth=-1", "cm-blocked")
+                tag("#evpanel .sq-row[data-verdict=deny] >> nth=-1", "cm-blocked") if page.locator("#evpanel .sq-row[data-verdict=deny]").count() else tag("#evpanel [data-testid^='frame-'] >> nth=-1", "cm-blocked")
                 bubble("p1_blocked", "#cm-blocked", prefer="left")
                 page.evaluate("() => window.__cm.clear()")
                 if not ok1:
@@ -443,29 +450,29 @@ def main():
                 page.evaluate("() => window.__cm.clear()")
                 page.keyboard.press("Enter")
                 if not SAMPLE:
-                    page.wait_for_selector(frame_sel("#aws-reel", "Get a token"), timeout=60000); page.wait_for_timeout(500)
-                    tag(frame_sel("#aws-reel", "Get a token"), "cm-token-frame")
+                    page.wait_for_selector(frame_sel("#evpanel", "Get a token"), timeout=60000); page.wait_for_timeout(500)
+                    tag(frame_sel("#evpanel", "Get a token"), "cm-token-frame")
                     bubble("token_frame", "#cm-token-frame", prefer="below")
-                    popout(frame_sel("#aws-reel", "Get a token"), "The token", "token_popout", scroll_after=6.0)
-                page.wait_for_selector(frame_sel("#aws-reel", "Read the Agent Card"), timeout=60000); page.wait_for_timeout(500)
-                tag(frame_sel("#aws-reel", "Read the Agent Card"), "cm-card-frame")
+                    popout(frame_sel("#evpanel", "Get a token"), "The token", "token_popout", scroll_after=6.0)
+                page.wait_for_selector(frame_sel("#evpanel", "Read the Agent Card"), timeout=60000); page.wait_for_timeout(500)
+                tag(frame_sel("#evpanel", "Read the Agent Card"), "cm-card-frame")
                 bubble("card_frame", "#cm-card-frame", prefer="below")
-                page.wait_for_selector(frame_sel("#aws-reel", "Send the message"), timeout=60000)
-                popout(frame_sel("#aws-reel", "Send the message"), "The call", "message_popout")
+                page.wait_for_selector(frame_sel("#evpanel", "Send the message"), timeout=60000)
+                popout(frame_sel("#evpanel", "Send the message"), "The call", "message_popout")
                 page.wait_for_function("!document.getElementById('aws-send').disabled", timeout=90000); page.wait_for_timeout(800)
-                st1 = states(); answer = page.inner_text("#aws-answer").strip()
-                has_result = page.locator("#aws-trace li[data-kind=result]").count() > 0
-                err = "is-error" in (page.get_attribute("#aws-answer", "class") or "")
+                st1 = states(); answer = answer("aws")
+                has_result = page.locator(frame_sel("#evpanel", "A2A result")).count() > 0
+                err = page.evaluate("(window.__storyAwsStore?.turns.at(-1)?.status || window.__storyAwsStore?.active?.status) === 'error'")
                 log("flow states:", st1); log("answer 1:", answer[:200]); log("result step present:", has_result, "answer is error:", err)
                 ok = (live or SAMPLE) and has_result and bool(answer) and not err and (SAMPLE or P2_SUM in answer.replace(',', ''))
                 result.update(sum1_correct=P2_SUM in answer.replace(',', ''))
                 result.update(ok=ok, live=live, states=st1, answer=answer[:300])
                 grab_obs(page, "part2_allowed")
                 if ok:
-                    page.evaluate("() => document.getElementById('aws-reel').scrollIntoView({block: 'center'})")
-                    bubble("result", "#aws-trace li[data-kind=result]", prefer="left", lines=[page.locator("#aws-trace li[data-kind=result] .aws__at").first.inner_text().strip() and ("answered in " + page.locator("#aws-trace li[data-kind=result] .aws__at").first.inner_text().strip())])
+                    page.locator(frame_sel("#evpanel", "A2A result")).first.scroll_into_view_if_needed()
+                    bubble("result", frame_sel("#evpanel", "A2A result"), prefer="left", lines=["answered in " + page.evaluate("window.__storyAwsStore?.run.hops.find(h => h.kind === 'result-hop')?.fact || ''")])
                     page.evaluate("() => window.__cm.clear()")
-                    bubble("answer", "#aws-answer", prefer="below", lines=[" · ".join(st1)])
+                    bubble("answer", "#aws-app [data-testid=turn-answer-text] >> nth=-1", prefer="below", lines=[" · ".join(st1)])
                 else:
                     log("WARNING: this take does NOT show a live success (live=%s result=%s error=%s); fix the route and retake" % (live, has_result, err))
                 page.evaluate("() => window.__cm.clear()")
@@ -479,13 +486,13 @@ def main():
                     page.keyboard.press("Enter")
                     page.wait_for_function("document.getElementById('aws-send').disabled === true", timeout=10000)
                     page.wait_for_function("!document.getElementById('aws-send').disabled", timeout=120000); page.wait_for_timeout(800)
-                    answer2 = page.inner_text("#aws-answer").strip()
-                    err2 = "is-error" in (page.get_attribute("#aws-answer", "class") or "")
+                    answer2 = answer("aws")
+                    err2 = page.evaluate("(window.__storyAwsStore?.turns.at(-1)?.status || window.__storyAwsStore?.active?.status) === 'error'")
                     right = P2_SUM2 in answer2.replace(",", "") and "even" in answer2.lower()
                     log("answer 2:", answer2[:240], "| error:", err2, "| sum correct:", right)
                     result.update(answer2=answer2[:300], sum_correct=right)
                     if SAMPLE or (right and not err2):
-                        bubble("second_answer", "#aws-answer", prefer="below", lines=[first_sentence(answer2)])
+                        bubble("second_answer", "#aws-app [data-testid=turn-answer-text] >> nth=-1", prefer="below", lines=[first_sentence(answer2)])
                     else:
                         ok = False; log("WARNING: the second answer was missing or wrong; fix and retake")
                     page.evaluate("() => window.__cm.clear()")
@@ -497,10 +504,10 @@ def main():
                     bubble("refuse_intro", "#aws-refuse", prefer="below")
                     page.evaluate("() => window.__cm.clear()")
                     stamp("part2_refused_call"); page.click("#aws-refuse")
-                    page.wait_for_selector("#aws-trace li[data-kind=error]", timeout=90000)
+                    page.wait_for_selector(frame_sel("#evpanel", "Refused"), timeout=90000)
                     page.wait_for_function("!document.getElementById('aws-send').disabled", timeout=90000); page.wait_for_timeout(1200)
-                    ref_states = states(); ref_answer = page.inner_text("#aws-answer").strip()
-                    ref_text = page.text_content("#aws-trace li[data-kind=error]") or ""
+                    ref_states = states(); ref_answer = answer("aws")
+                    ref_text = page.evaluate("(window.__storyAwsStore?.run.hops || []).filter(h => h.verdict === 'deny').map(h => h.detail + '\\n' + (h.response?.body || h.response || '')).join('\\n')")
                     m = re.search(r"WWW-Authenticate:\s*([^\n]+)", ref_text)
                     challenge = m.group(1) if m else ""
                     params = re.findall(r"([A-Za-z_]+)=", challenge)
@@ -513,10 +520,10 @@ def main():
                         page.evaluate("() => document.querySelector('ol.aws__flow').scrollIntoView({block: 'start'})")
                         bubble("refused_states", "ol.aws__flow", prefer="below", lines=[" · ".join(ref_states)], sample_key="sample_refused_states")
                         page.evaluate("() => window.__cm.clear()")
-                        page.evaluate("() => document.getElementById('aws-reel').scrollIntoView({block: 'center'})")
-                        popout(frame_sel("#aws-reel", "Refused"), "The challenge", "refused_popout")
-                        if page.locator(frame_sel("#aws-reel", "Read the sign-in metadata")).count() and not SAMPLE and "resource_metadata" in params:
-                            tag(frame_sel("#aws-reel", "Read the sign-in metadata"), "cm-meta-frame")
+                        page.locator("#evpanel").scroll_into_view_if_needed()
+                        popout(frame_sel("#evpanel", "Refused"), "The challenge", "refused_popout")
+                        if page.locator(frame_sel("#evpanel", "Read the sign-in metadata")).count() and not SAMPLE and "resource_metadata" in params:
+                            tag(frame_sel("#evpanel", "Read the sign-in metadata"), "cm-meta-frame")
                             bubble("refused_metadata", "#cm-meta-frame", prefer="below")
                     else:
                         log("WARNING: the refusal did not look like a gateway 401 (states=%s answer=%s); fix and retake" % (ref_states, ref_answer[:80]))

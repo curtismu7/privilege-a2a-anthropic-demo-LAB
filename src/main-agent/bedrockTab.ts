@@ -140,9 +140,9 @@ export const BEDROCK_TAB_CSS = `
 // Classic script. No template literals inside: this string is itself a template literal in the page.
 export const BEDROCK_TAB_SCRIPT = String.raw`(function(){
 function $(id){return document.getElementById(id)}
-var form=$('bedrock-form'),input=$('bedrock-input'),send=$('bedrock-send'),answer=$('bedrock-answer'),trace=$('bedrock-trace');
+var form=$('bedrock-form'),input=form.querySelector('[data-controller-input],#bedrock-input'),send=$('bedrock-send'),answer=$('bedrock-answer'),trace=$('bedrock-trace');
 var c={provider:$('bedrock-provider'),iam:$('bedrock-sign'),role:$('bedrock-role'),ext:$('bedrock-ext'),session:$('bedrock-session'),upstream:$('bedrock-upstream'),guard:$('bedrock-guard'),failClosed:$('bedrock-failclosed'),reachable:$('bedrock-reachable')};
-var buttons=document.querySelectorAll('#panel-bedrock [data-scenario]');
+var buttons=form.parentNode.querySelectorAll('[data-scenario]');
 var SCENARIOS=window.BEDROCK_SCENARIOS||{};
 var EMPTY=trace.textContent;
 var WORDS={idle:'waiting',working:'working…',ok:'done',refused:'refused',blocked:'blocked',skipped:'skipped',error:'stopped'};
@@ -178,6 +178,7 @@ function addStep(t){
 }
 var reel=window.Reel?window.Reel.attach($('bedrock-reel')):null;
 function onTrace(t){
+  if(window.__tabAdapters&&window.__tabAdapters.bedrock)window.__tabAdapters.bedrock.trace(t);
   addStep(t);
   if(reel)reel.add(t);
   var n=t.nodes||{};
@@ -199,6 +200,7 @@ async function run(text){
   var ctl=new AbortController();inflight=ctl;busy(true);
   var started=false,failed=false,refused=false;
   window.dispatchEvent(new CustomEvent('paad:run-start'));
+  if(window.__tabAdapters&&window.__tabAdapters.bedrock)window.__tabAdapters.bedrock.start(text);
   clearView();setState('main','working','sending');
   try{
     var res=await fetch('/bedrock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings(text)),signal:ctl.signal});
@@ -216,8 +218,8 @@ async function run(text){
         if(data){
           var p=JSON.parse(data);
           if(ev==='trace')onTrace(p);
-          else if(ev==='token'){answer.textContent+=String(p.text||'')}
-          else if(ev==='error'){failed=!p.blocked&&p.outcome!=='refused'&&p.outcome!=='blocked';if(!failed)refused=true;answer.className='aws__answer '+(p.blocked||p.outcome==='blocked'?'is-blocked':'is-error');answer.textContent=String(p.error||'')}
+          else if(ev==='token'){if(window.__tabAdapters&&window.__tabAdapters.bedrock)window.__tabAdapters.bedrock.token(p.text);answer.textContent+=String(p.text||'')}
+          else if(ev==='error'){failed=!p.blocked&&p.outcome!=='refused'&&p.outcome!=='blocked';if(!failed)refused=true;if(window.__tabAdapters&&window.__tabAdapters.bedrock)window.__tabAdapters.bedrock.error(p.error||'',p.blocked||p.outcome==='blocked'?'blocked':p.outcome==='refused'?'refused':'error');answer.className='aws__answer '+(p.blocked||p.outcome==='blocked'?'is-blocked':'is-error');answer.textContent=String(p.error||'')}
         }
         cut=buf.indexOf('\n\n');
       }
@@ -225,10 +227,12 @@ async function run(text){
     if(!answer.textContent){failed=true;answer.className='aws__answer is-error';answer.textContent='The run ended without an answer.'}
   }catch(err){
     failed=true;
-    if(!ctl.signal.aborted){answer.className='aws__answer is-error';answer.textContent='Request failed: '+err.message;setState('main','error','stopped')}
+    if(!ctl.signal.aborted){if(window.__tabAdapters&&window.__tabAdapters.bedrock)window.__tabAdapters.bedrock.error('Request failed: '+err.message);answer.className='aws__answer is-error';answer.textContent='Request failed: '+err.message;setState('main','error','stopped')}
   }finally{
+    var end={detail:{ok:!failed&&!ctl.signal.aborted}};
+    if(window.__tabAdapters&&window.__tabAdapters.bedrock)window.__tabAdapters.bedrock.finish(end);
     if(inflight===ctl){inflight=null;busy(false);var to=back&&document.contains(back)&&!back.disabled?back:input;try{to.focus({preventScroll:true})}catch(e){}if(!ctl.signal.aborted&&typeof verdict==='function')verdict(failed?'Run stopped. See the error above.':refused?'Run complete. Read the refusal and its evidence.':'Run complete. Read the response and its evidence.',failed||refused?'deny':'ok')}
-    window.dispatchEvent(new CustomEvent('paad:run-end',{detail:{ok:!failed}}));
+    window.dispatchEvent(new CustomEvent('paad:run-end',end));
     if(started&&!ctl.signal.aborted)window.dispatchEvent(new CustomEvent('paad:run-done'));
   }
 }

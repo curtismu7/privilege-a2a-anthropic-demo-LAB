@@ -5,8 +5,23 @@ import "./components/JsonPane.css";
 import "./shell.css";
 import "./story/story.css";
 import "./chat-agent/ping-spinner.css";
+import "./agent-run/agent-run.css";
+import "./agent-run/consumer.css";
 import Shell from "./Shell.jsx";
 import RunObs from "./RunObs.jsx";
+import ReviewPage from "./ReviewPage.jsx";
+import TabPage from "./TabPage.jsx";
+
+// The classic controllers keep the chat, injection and Story contract. Only their presentation is replaced, and the old
+// tab coordinator still owns the four server panels. The review-root wrapper only marks that panel while React mounts it.
+const root = document.getElementById("review-root");
+if (root) createRoot(root).render(<ReviewPage />);
+for (const tab of ["aws", "bedrock"]) {
+  const target = document.getElementById(`${tab}-root`);
+  if (target) createRoot(target).render(<TabPage tab={tab} />);
+}
+const inj = document.getElementById("inj");
+if (inj) { const slot = document.createElement("div"); slot.id = "injection-panel-slot"; inj.parentNode.insertBefore(slot, inj); slot.appendChild(inj); document.body.appendChild(slot); }
 
 // ShellBar draws the whole bar, including the server panels' navigation; the page owns the rendered content.
 createRoot(document.getElementById("shell-bar-root")).render(<Shell />);

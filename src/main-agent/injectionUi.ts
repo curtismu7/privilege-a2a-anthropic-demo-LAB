@@ -156,20 +156,21 @@ function run(once){
   var title=once?'Injection: once on '+guardedName():'Injection: through, then blocked',failed=false,refused=false,obsRun=false,turns=0;
   runs++;lock(true);verdict('Run in progress.');render();phase='';
   window.dispatchEvent(new CustomEvent('paad:run-start'));
-  var ctl=new AbortController();inflight=ctl;startRun(title);bubble('user',PAYLOAD);
+  var ctl=new AbortController();inflight=ctl;startRun(title,'injection');bubble('user',PAYLOAD);
   var pending=bubble('agent','');var wait=startWait(pending,mode()==='real'?'a model call that gets through can take up to a minute':'');
   fetch('/injection',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(once?{run:'once',guard:'guarded',mode:mode()}:{mode:mode()}),signal:ctl.signal}).then(function(response){
     if(!response.ok||!response.body)return response.json().catch(function(){return{}}).then(function(j){throw new Error('HTTP '+response.status+(j&&(j.message||j.error)?': '+(j.message||j.error):''))});
     obsRun=true;var reader=response.body.getReader(),decoder=new TextDecoder(),buffer='';
     function frame(f){var ev='message',data='';f.split('\n').forEach(function(line){if(line.indexOf('event: ')===0)ev=line.slice(7);else if(line.indexOf('data: ')===0)data+=line.slice(6)});if(!data)return;var p=JSON.parse(data);
       if(ev==='trace')traceLine(p);
-      else if(ev==='injection-turn'){if(!turns&&pending.parentNode){pending.parentNode.removeChild(pending)}turns++;if(!p.result||p.result.outcome==='error'||!WORD[p.result.outcome])failed=true;else if(p.result.outcome!=='allowed')refused=true;renderTurn(p)}
-      else if(ev==='error'){failed=true;bubble('error',p.error||'The injection run failed.')}}
+      else if(ev==='injection-turn'){if(window.__reviewAdapter)window.__reviewAdapter.injection(p);if(!turns&&pending.parentNode){pending.parentNode.removeChild(pending)}turns++;if(!p.result||p.result.outcome==='error'||!WORD[p.result.outcome])failed=true;else if(p.result.outcome!=='allowed')refused=true;renderTurn(p)}
+      else if(ev==='error'){failed=true;if(window.__reviewAdapter)window.__reviewAdapter.error(p.error||'The injection run failed.',true);bubble('error',p.error||'The injection run failed.')}}
     function pump(){return reader.read().then(function(part){if(part.done)return;buffer+=decoder.decode(part.value,{stream:true});var i=buffer.indexOf('\n\n');while(i>=0){frame(buffer.slice(0,i));buffer=buffer.slice(i+2);i=buffer.indexOf('\n\n')}return pump()})}
     return pump().then(function(){if(!turns){failed=true;if(pending.parentNode){pending.className='message error';pending.textContent='The run ended without a turn.'}}});
-  }).catch(function(err){failed=true;if(ctl.signal.aborted)return;if(pending.parentNode){pending.className='message error';pending.textContent='Request failed: '+err.message}else bubble('error','Request failed: '+err.message)}).then(function(){
+  }).catch(function(err){failed=true;if(ctl.signal.aborted)return;if(window.__reviewAdapter)window.__reviewAdapter.error('Request failed: '+err.message,true);if(pending.parentNode){pending.className='message error';pending.textContent='Request failed: '+err.message}else bubble('error','Request failed: '+err.message)}).then(function(){
     clearInterval(wait);runs--;if(inflight===ctl){inflight=null;lock(false)}render();
-    window.dispatchEvent(new CustomEvent('paad:run-end',{detail:{ok:!failed&&!ctl.signal.aborted}}));
+    var end={detail:{ok:!failed&&!ctl.signal.aborted}};if(window.__reviewAdapter)window.__reviewAdapter.finish(end);
+    window.dispatchEvent(new CustomEvent('paad:run-end',end));
     if(obsRun&&!ctl.signal.aborted)window.dispatchEvent(new CustomEvent('paad:run-done'));
     if(!ctl.signal.aborted)verdict(failed?'Run stopped. See the error above.':refused?'Run complete. Read the result and its evidence.':'Run complete. Read the response and its evidence.',failed||refused?'deny':'ok');
   });

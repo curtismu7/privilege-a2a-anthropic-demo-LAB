@@ -20,7 +20,7 @@ test('Reset stops a run in flight and clears the conversation, trace, handoff pa
 });
 
 test('each prompt gets a numbered divider on the left and a numbered trace card on the right', () => {
-  const start = page.slice(page.indexOf('function startRun(text){'), page.indexOf('function resetAll(){'));
+  const start = page.slice(page.indexOf('function startRun('), page.indexOf('function resetAll(){'));
   assert.ok(start.includes("lab.className='turn-label'") && start.includes("lab.textContent='Prompt '+runs"));
   assert.ok(start.includes("sec.className='run'") && start.includes("n.textContent='Prompt '+runs") && start.includes('q.textContent=text'));
   assert.ok(start.includes('trace.appendChild(sec)'));

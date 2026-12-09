@@ -84,14 +84,17 @@ describe("mode, mode modal and shared View controls", () => {
     expect(modeEvents).toEqual(["real", "mock", "real"]);
   });
 
-  it("phone menu can switch mode through the same server flow", async () => {
+  it("the persistent header mode switches through the same server flow with the phone menu open", async () => {
     const calls = serve();
     render(<Shell />);
     await waitFor(() => expect(modeEvents).toEqual(["mock"]));
+    await screen.findByTestId("mode-modal");
+    fireEvent.click(screen.getByTestId("mode-modal-ok"));
     fireEvent.click(screen.getByTestId("menu-button"));
+    expect(screen.getByTestId("sheet-mode-real")).toBeTruthy();
     fireEvent.click(screen.getByTestId("sheet-mode-real"));
     await waitFor(() => expect(modeEvents).toEqual(["mock", "real"]));
-    expect(screen.getByTestId("sheet-mode-real").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("mode-real").getAttribute("aria-pressed")).toBe("true");
     expect(calls.filter((c) => c.url === "/api/mode")).toEqual([{ url: "/api/mode", method: "POST", body: { source: "real" } }]);
   });
 

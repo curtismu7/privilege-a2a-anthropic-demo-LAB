@@ -245,5 +245,5 @@ test('story: no console screenshot is tracked, and the assets folder is ignored 
   let tracked: string[] | null = null;
   try { tracked = execFileSync('git', ['ls-files', '--', 'video/assets', '*.jpg', '*.jpeg', '*.png'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean); } catch { /* no git here (the Air gets tracked files without .git): the ignore rule above still ran */ }
   // The shared chat-agent kit ships its Ping logo (not a screen capture); any other tracked image is still forbidden.
-  if (tracked) assert.deepEqual(tracked.filter(f => !['web/public/branding/ping-logo.png', 'web/src/chat-agent/branding/ping-logo.png'].includes(f)), []);
+  if (tracked) assert.deepEqual(tracked.filter(f => !['web/public/branding/ping-logo.png', 'web/src/chat-agent/branding/ping-logo.png', 'web/src/agent-run/branding/ping-logo.png'].includes(f)), []);
 });

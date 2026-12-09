@@ -13,11 +13,13 @@ import { createInjectionToggle, mockBackend } from "../../src/injectionToggle.ts
 import { createHost, buildSteps } from "./storyWiring.js";
 import { STEPS } from "./storyScript.js";
 import { createStory } from "./story/engine.js";
+import { ReviewStore, setInjectionPayload } from "./reviewAdapter.js";
+import { INJECTION_PAYLOAD } from "../../src/injection.ts";
 import { parseCaptions } from "../../server/src/story/captions.js";
 
 const captions = parseCaptions(readFileSync(["../video/captions.md", "video/captions.md"].find((f) => existsSync(f)), "utf8"));
 const page = renderPage();
-const MAIN = page.slice(page.indexOf('<main id="panel-review"'), page.indexOf("</main>") + "</main>".length);
+const MAIN = page.slice(page.indexOf('<div id="legacy-review"'), page.indexOf('<section id="panel-aws"'));
 const CHAT_SCRIPT = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes("const messages=document.getElementById('messages')"));
 const INJ_KEYS = STEPS.filter((s) => s.key.startsWith("inj_")).map((s) => s.key);
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -48,8 +50,27 @@ function load(mode, realInfo) {
     throw new Error(`unexpected fetch ${url}`);
   });
   win.TextDecoder = TextDecoder; win.jsonPaneIfJson = () => {};
+  setInjectionPayload(INJECTION_PAYLOAD);
+  const store = new ReviewStore(); win.__storyReviewStore = store;
+  win.__reviewAdapter = { start: (text, kind) => store.start(text, kind, mode), trace: (t) => store.trace(t, mode), token: (t) => store.token(t), question: (t) => store.question(t), error: (t) => store.error(t), session: (id) => store.session(id), injection: (t) => store.injectionTurn(t), finish: (event) => store.finish(event.detail?.ok !== false) };
+  win.addEventListener('paad:run-end', (e) => { if (store.active) store.finish(e.detail?.ok !== false); });
+  // The React ReviewStore mirrors each visible injection turn in this Node-only fixture; ReviewPage renders the same data.
+  const draw = () => {
+    let root = win.document.getElementById('review-app'); if (!root) { root = win.document.createElement('div'); root.id = 'review-app'; win.document.body.appendChild(root); }
+    root.textContent = '';
+    const activeRuns = store.active?.kind === 'injection' ? [store.active] : [];
+    for (const turn of [...store.turns, ...activeRuns]) {
+      const row = win.document.createElement('div'); row.dataset.testid = 'turn'; root.appendChild(row);
+      const list = win.document.createElement('div'); list.className = 'injection-turns'; row.appendChild(list);
+      for (const r of turn.injectionTurns || []) {
+        const el = win.document.createElement('article'); el.className = 'injection-turn'; el.dataset.guard = r.guard; el.dataset.outcome = r.outcome;
+        const h = win.document.createElement('h3'); h.className = 'inj-label'; h.textContent = r.label; el.appendChild(h); list.appendChild(el);
+      }
+    }
+  };
+  const oldNotify = store.notify; store.notify = () => { oldNotify(); draw(); }; draw();
   win.eval(CHAT_SCRIPT);
-  win.__uiMode = () => mode;
+  win.dispatchEvent(new win.CustomEvent("paad:mode", { detail: { mode } }));
   win.eval(INJECTION_SCRIPT);
   return { calls, backend, doc: win.document };
 }
@@ -58,6 +79,7 @@ function load(mode, realInfo) {
 async function play(doc, mode) {
   const shown = [];
   host = createHost({ win, doc, mode: () => mode, settleMs: 0 });
+  for (let k = 0; k < 20 && doc.getElementById('inj').dataset.runReady === 'no'; k += 1) await flush();
   const steps = buildSteps({ captions, host, doc, win }).filter((s) => INJ_KEYS.includes(s.key));
   const overlay = { cap: (c) => shown.push([story.state().key, c.target(), c.title]), slide() {}, clear() {}, scrollSlide() {} };
   story = createStory({ steps, captions, overlay, host, timers: { setTimeout: (f) => setTimeout(f, 0), clearTimeout: (id) => clearTimeout(id), now: () => Date.now() } });
@@ -75,6 +97,7 @@ describe("Story: the two injection beats", () => {
     expect(shown.map(([k]) => k)).toEqual(INJ_KEYS);
     const at = Object.fromEntries(shown.map(([k, el, title]) => [k, { el, title }]));
     expect(at.inj_a.el.id).toBe("inj-run");
+    expect(win.__storyReviewStore.turns[0].injectionTurns.map((r) => r.outcome)).toEqual(["leaked", "blocked"]);
     expect(at.inj_a_through.el.dataset).toMatchObject({ guard: "unguarded", outcome: "leaked" });
     expect(at.inj_a_through.title).toBe(captions.steps.sample_inj_a_through.title);   // the simulated run says so
     expect(at.inj_a_blocked.el.dataset).toMatchObject({ guard: "guarded", outcome: "blocked" });
@@ -99,6 +122,7 @@ describe("Story: the two injection beats", () => {
   test("Real without the two keys or the admin settings: both beats are skipped, nothing is pressed and nothing is sent", async () => {
     const { calls, doc } = load("real", { mode: "real", scenario: { realAvailable: false, needs: ["MAIN_AGENT_LLAMACPP_KEY_UNGUARDED"], keyNames: { unguarded: "u", guarded: "g" } }, toggle: { realAvailable: false, needs: ["PRIVILEGE_ADMIN_URL"], state: null } });
     for (let k = 0; k < 20; k += 1) await flush();
+    expect(doc.getElementById('inj').dataset.runReady).toBe('no');
     const shown = await play(doc, "real");
     expect(shown).toEqual([]);
     expect(calls.filter(([m]) => m === "POST")).toEqual([]);

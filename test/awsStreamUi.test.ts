@@ -20,9 +20,21 @@ async function load(fetchImpl: (url: string, init?: RequestInit) => Promise<unkn
 }
 
 const formSubmit = (dom: JSDOM, text: string) => {
-  (dom.window.document.querySelector('#aws-input') as HTMLInputElement).value = text;
+  (dom.window.document.querySelector('#aws-form [data-controller-input]') as HTMLInputElement).value = text;
   dom.window.document.querySelector('#aws-form')!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
 };
+
+test('AWS tells only its adapter that its run ended; the public run-end remains { ok }', async () => {
+  const { dom } = await load(async () => new Response('event: token\ndata: {"text":"AWS done"}\n\n'));
+  dom.window.eval(`window.__tabAdapters={aws:{start(text){this.text=text},trace(){},token(){},error(){},finish(event){window.__ownFinished={text:this.text,ok:event.detail.ok}}}}`);
+  let publicEnd: unknown;
+  dom.window.addEventListener('paad:run-end', event => { publicEnd = (event as CustomEvent<{ ok: boolean }>).detail; });
+  formSubmit(dom, 'Own this request');
+  await wait();
+  assert.deepEqual({ ...dom.window.__ownFinished }, { text: 'Own this request', ok: true });
+  assert.deepEqual({ ...publicEnd }, { ok: true });
+  dom.window.close();
+});
 
 test('blank AWS submission preserves input, evidence and run events', async () => {
   const { dom, requests } = await load(async () => new Response('{}'));
@@ -31,7 +43,7 @@ test('blank AWS submission preserves input, evidence and run events', async () =
   dom.window.document.querySelector('#aws-answer')!.textContent = 'Existing answer';
   formSubmit(dom, '   ');
   await wait();
-  assert.equal((dom.window.document.querySelector('#aws-input') as HTMLInputElement).value, '   ');
+  assert.equal((dom.window.document.querySelector('#aws-form [data-controller-input]') as HTMLInputElement).value, '   ');
   assert.equal(dom.window.document.querySelector('#aws-answer')!.textContent, 'Existing answer');
   assert.equal(runs, 0);
   assert.equal(requests.filter(request => request.url === '/aws-agent').length, 0);
@@ -53,7 +65,7 @@ test('an HTTP-rejected AWS submission preserves its question and all previous ev
   dom.window.addEventListener('paad:run-end', event => { ended = (event as CustomEvent<{ ok: boolean }>).detail.ok; });
   formSubmit(dom, 'Keep this rejected question');
   await wait();
-  assert.equal((dom.window.document.querySelector('#aws-input') as HTMLInputElement).value, 'Keep this rejected question');
+  assert.equal((dom.window.document.querySelector('#aws-form [data-controller-input]') as HTMLInputElement).value, 'Keep this rejected question');
   assert.equal(answer.textContent, 'Previous answer');
   assert.equal(trace.textContent, 'Previous trace');
   assert.equal(reel.textContent, 'Previous reel');
@@ -80,7 +92,7 @@ test('Reset aborts AWS and clears its response, trace, reel, flow and typed ques
   const trace = dom.window.document.querySelector('#aws-trace')!;
   trace.textContent = 'Old trace';
   (dom.window.document.querySelector('#aws-n-main') as HTMLElement).dataset.state = 'ok';
-  (dom.window.document.querySelector('#aws-input') as HTMLInputElement).value = 'Old question';
+  (dom.window.document.querySelector('#aws-form [data-controller-input]') as HTMLInputElement).value = 'Old question';
   // A live request is aborted, not allowed to restore its old response afterwards.
   formSubmit(dom, 'Keep this until Reset');
   assert.equal(dom.window.document.querySelector('#run-verdict')!.textContent, 'Ready for a question.');
@@ -93,7 +105,7 @@ test('Reset aborts AWS and clears its response, trace, reel, flow and typed ques
     assert.equal((dom.window.document.querySelector(`#aws-n-${id}`) as HTMLElement).dataset.state, 'idle');
     assert.equal(dom.window.document.querySelector(`#aws-s-${id}`)!.textContent, 'waiting');
   }
-  assert.equal((dom.window.document.querySelector('#aws-input') as HTMLInputElement).value, '');
+  assert.equal((dom.window.document.querySelector('#aws-form [data-controller-input]') as HTMLInputElement).value, '');
   assert.equal((dom.window.document.querySelector('#aws-send') as HTMLButtonElement).disabled, false);
   assert.deepEqual(events, [{ type: 'paad:run-start', ok: undefined }, { type: 'paad:run-end', ok: false }]);
   dom.window.close();

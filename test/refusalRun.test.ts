@@ -61,7 +61,7 @@ async function runUi(base: string, selector: string): Promise<{ ok?: boolean; er
     const { AWS_TAB_SCRIPT } = await import('../src/main-agent/awsTab.js');
     dom.window.eval(AWS_TAB_SCRIPT);
     await delay(10);
-    (dom.window.document.querySelector('#aws-input') as HTMLInputElement).value = 'Test refusal';
+    (dom.window.document.querySelector('#aws-form [data-controller-input]') as HTMLInputElement).value = 'Test refusal';
   }
   dom.window.dispatchEvent(new dom.window.CustomEvent('paad:mode', { detail: { mode: 'real' } }));
   const host = createHost({ win: dom.window, doc: dom.window.document, settleMs: 0 });
