@@ -172,7 +172,7 @@ export default function useConsoleWidths(labId, { traceCollapsed = false, tokens
 export function useEvidenceHeight(labId, panel, collapsed) {
   const key = `agentRun.console-height:${labId}:${panel}`;
   const stacked = useMediaQuery("(max-width: 1100px)");
-  const initialHeight = stacked ? 600 : 420;
+  const initialHeight = stacked ? 600 : 340; // wide: first-screen standard keeps the prompt and Send above the fold
   const [height, setHeight] = useState(() => {
     try { const value = Number(localStorage.getItem(key)); return value >= 200 && value <= 900 ? value : initialHeight; } catch { return initialHeight; }
   });

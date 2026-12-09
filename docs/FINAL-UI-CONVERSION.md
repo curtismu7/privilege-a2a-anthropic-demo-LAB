@@ -9,8 +9,8 @@ Standard: AI-DEMO-Standalone `docs/specs/2026-12-08-console-then-details.md` (cr
 - **Default diagram.** `web/src/consoleGraph.js` gives each tab its own actors and routes, in one row, before the first run; a run adds only the actors and routes it used. It carries no hop, verdict or token.
 - **Presets** fill the box and send once (a second press in the same moment sends nothing); a typed message still needs Send.
 - **Open items from #102, fixed:** the custodian and the subagent are named on Show details and on the Console diagram; a running injection shows its turns as cards, not plain text; the ReviewPage fetch test now has a control that proves its spy sees a call. **Not changed:** a Real hop whose event carries no source flag is still labelled from the run's mode: the server's events carry `simulated` only, so a correct fix needs a server-side `source` on every event (owner decision).
-- **PARKED: re-vendor `agent-run/` after the AI-DEMO-Standalone dock fix merges.** The vendored copy is main's. Two kit defects show until then: `.agentcol__dock` keeps `max-height: 50dvh` on Show details, and the Console's default diagram fits at the 0.2 minimum zoom (the route fit passes pixel insets to React Flow as ratios). Both are fixed in AI-DEMO-Standalone `fix/agent-dock-no-cap`.
-- **First screen.** At 1600x1000 the prompt box and Send end above the fold on all three tabs. At about 1440x800 and 375x812 they do not: the kit's diagram section and chat panel set that height, not this lab.
+- **Kit:** `agent-run/` re-vendored from AI-DEMO-Standalone main `56edc09` (after #1234 and #1236): the dock has no height cap and the Console diagram fits at full zoom.
+- **First screen.** At 1600x1000 the prompt box and Send end above the fold on all three tabs (Send ends at y=892). At about 1440x800 (y=892) and 375x812 (y=1926 and below) they do not: the kit's diagram section and chat panel set that height, not this lab.
 - Real is wired as before; the Console reads the same adapters, and `consoleView.test.jsx` runs the Real path with every upstream stubbed.
 
 ## Current addendum — three-tab Agent + Evidence conversion, 2026-12-08
