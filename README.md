@@ -124,6 +124,10 @@ On the AWS tab:
 - **Account ids are masked.** Any 12-digit AWS account id (`?accountId=`, inside an ARN, URL-encoded or not) is replaced in the request, response and error text the page shows. The call itself still uses the real URL.
 - **Mode pop-up.** On first opening a mode, it states whether the agents, handoffs, model calls and AWS/Bedrock calls are simulated locally or use the configured Real routes. It closes with **Got it** or Escape and is suppressed in Story.
 
+## Two views: Console first, Show details
+
+Each agent tab (A2A with remote agents, Custodian to AWS agent, Gateway to Bedrock) opens on the **Console**: what the demo does in four steps, a diagram of its actors before you ask anything, Preset prompts, Chat, Agent activity and the tokens a run carried. Pick a preset and it fills the box and sends; type your own and press Send. **Show details** (top right) opens the Agent + Evidence page for the same conversation, with the Sequence, Movie reel, Topology, Tokens and Flow views; **Console view** goes back. Switching never re-runs anything. Demo | Story is on Show details. Start over in the header clears both.
+
 ## The shell bar (shared top menu)
 
 The page stays a server-rendered TypeScript document (`src/main-agent/ui.ts`). A small React + Vite island draws the shared `ShellBar`:

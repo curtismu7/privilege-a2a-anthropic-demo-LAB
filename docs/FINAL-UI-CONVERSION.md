@@ -1,5 +1,18 @@
 # Final UI conversion: privilege-a2a-anthropic-demo-LAB
 
+## Current addendum: Console first, Show details = Agent + Evidence, 2026-12-09
+
+Standard: AI-DEMO-Standalone `docs/specs/2026-12-08-console-then-details.md` (criterion 29). Supersedes the "Release blocker" line below for the Console work; the rest of the 2026-12-08 addendum still describes Show details.
+
+- **Two views per agent tab.** Each of the three tabs (A2A with remote agents, Custodian to AWS agent, Gateway to Bedrock (IAM)) opens on the **Console** from the vendored `ConsoleViews`: title, four steps, a collapsed "Understand the APIs" (`.example` hosts), Preset prompts, Chat with Send and Step, Agent activity and the shared token viewer. **Show details** opens the unchanged Agent + Evidence page on the same run. One agent per tab, so a view switch never re-runs or loses the conversation (`web/src/consoleView.test.jsx`).
+- **Composition.** `web/src/LabConsole.jsx` wraps `ConsoleViews` with `externalHeader`: the lab's one ShellBar stays in `Shell.jsx` and reads each page's view and kit-only controls through `web/src/consoleBridge.js`. Demo | Story is offered only on Show details; turning Story on opens Show details, and moving to the Console ends Story.
+- **Default diagram.** `web/src/consoleGraph.js` gives each tab its own actors and routes, in one row, before the first run; a run adds only the actors and routes it used. It carries no hop, verdict or token.
+- **Presets** fill the box and send once (a second press in the same moment sends nothing); a typed message still needs Send.
+- **Open items from #102, fixed:** the custodian and the subagent are named on Show details and on the Console diagram; a running injection shows its turns as cards, not plain text; the ReviewPage fetch test now has a control that proves its spy sees a call. **Not changed:** a Real hop whose event carries no source flag is still labelled from the run's mode: the server's events carry `simulated` only, so a correct fix needs a server-side `source` on every event (owner decision).
+- **Kit:** `agent-run/` re-vendored from AI-DEMO-Standalone main `56edc09` (after #1234 and #1236): the dock has no height cap and the Console diagram fits at full zoom.
+- **First screen.** At 1600x1000 the prompt box and Send end above the fold on all three tabs (Send ends at y=892). At about 1440x800 (y=892) and 375x812 (y=1926 and below) they do not: the kit's diagram section and chat panel set that height, not this lab.
+- Real is wired as before; the Console reads the same adapters, and `consoleView.test.jsx` runs the Real path with every upstream stubbed.
+
 ## Current addendum — three-tab Agent + Evidence conversion, 2026-12-08
 
 This addendum supersedes the earlier own-UI/parked-draft-kit claims below only for branch `feat/agent-evidence`; the dated round-one record remains historical evidence, not a claim about this branch.
