@@ -1,6 +1,9 @@
+import { useEffect, useState } from "react";
+
 // The default diagram of each tab (owner 2026-12-08: no blank diagram before the first run). Node ids are the ids the
 // run's own hops use, so a run lights these boxes instead of adding new ones. Pure data: it invents no hop, token or verdict.
-const SPACING = 300;
+// A wide window draws one row (the fitted diagram stays short and the boxes large); a narrow one two columns, which a phone can read.
+const place = (i, count, narrow) => (narrow ? { x: (i % 2) * 260, y: Math.floor(i / 2) * 150 } : { x: i * (count > 4 ? 240 : 300), y: 0 });
 export const DEFAULT_GRAPHS = {
   review: {
     nodes: [
@@ -28,19 +31,27 @@ export const DEFAULT_GRAPHS = {
 
 // The default boxes and routes, plus any actor or route the run actually used, so a hop is never dropped from the diagram
 // and the layout does not jump when the first hop arrives. A supplied graph never carries a hop of its own.
-export function graphFor(tab, hops = []) {
+export function graphFor(tab, hops = [], narrow = false) {
   const base = DEFAULT_GRAPHS[tab];
   if (!base) return undefined;
   // One row, evenly spaced: a supplied x/y always wins, and a single row keeps the fitted diagram short with the boxes large.
-  const nodes = base.nodes.map((n, i) => ({ ...n, x: i * SPACING, y: 0 }));
+  const nodes = base.nodes.map((n, i) => ({ ...n, ...place(i, base.nodes.length, narrow) }));
   const have = new Set(nodes.map((n) => n.id));
   const pairs = new Set(base.edges.map(([a, b]) => `${a}\u0000${b}`));
   const edges = base.edges.map(([source, target]) => ({ source, target }));
   for (const h of hops) {
     if (!h || !h.from || !h.to || h.from === h.to || h.verdict === "skip") continue;
-    for (const id of [h.from, h.to]) if (!have.has(id)) { have.add(id); nodes.push({ id, label: String(id), x: nodes.length * SPACING, y: 0 }); }
+    for (const id of [h.from, h.to]) if (!have.has(id)) { have.add(id); nodes.push({ id, label: String(id), ...place(nodes.length, nodes.length + 1, narrow) }); }
     const key = `${h.from}\u0000${h.to}`;
     if (!pairs.has(key)) { pairs.add(key); edges.push({ source: h.from, target: h.to }); }
   }
   return { nodes, edges };
+}
+
+const QUERY = "(max-width: 900px)";
+export function useNarrow() {
+  const mq = () => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia(QUERY) : null);
+  const [narrow, setNarrow] = useState(() => Boolean(mq()?.matches));
+  useEffect(() => { const m = mq(); if (!m) return undefined; const on = () => setNarrow(m.matches); on(); m.addEventListener?.("change", on); return () => m.removeEventListener?.("change", on); }, []);
+  return narrow;
 }

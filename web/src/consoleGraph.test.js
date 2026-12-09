@@ -10,7 +10,7 @@ describe("the default diagram of each tab (no blank diagram before the first run
       const g = graphFor(tab);
       expect(g.edges.length).toBeGreaterThan(0);
       expect(new Set(g.nodes.map((n) => n.y))).toEqual(new Set([0]));
-      expect(g.nodes.map((n) => n.x)).toEqual(g.nodes.map((_, i) => i * 300));
+      expect(g.nodes.map((n) => n.x)).toEqual(g.nodes.map((_, i) => i * (g.nodes.length > 4 ? 240 : 300)));
       for (const e of g.edges) expect(g.nodes.map((n) => n.id)).toEqual(expect.arrayContaining([e.source, e.target]));
     }
   });
@@ -33,5 +33,12 @@ describe("the default diagram of each tab (no blank diagram before the first run
   });
   test("an unknown tab has no graph, so the kit states how to start instead of inventing one", () => {
     expect(graphFor("about")).toBeUndefined();
+  });
+});
+
+describe("a narrow window", () => {
+  test("lays the same actors out in two columns, so a phone can read them", () => {
+    const g = graphFor("bedrock", [], true);
+    expect(g.nodes.map((n) => [n.x, n.y])).toEqual([[0, 0], [260, 0], [0, 150], [260, 150], [0, 300]]);
   });
 });

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import AgentColumn from "./agent-run/AgentColumn.jsx";
 import EvidenceColumn from "./agent-run/EvidenceColumn.jsx";
 import LabConsole, { stepOf } from "./LabConsole.jsx";
-import { graphFor } from "./consoleGraph.js";
+import { graphFor, useNarrow } from "./consoleGraph.js";
 import useRevealedHops from "./agent-run/useRevealedHops.js";
 import { nowOf } from "./agent-run/nowLine.js";
 import { governanceOf } from "./agent-run/governance.js";
@@ -59,6 +59,7 @@ const CONFIG = {
 export default function TabPage({ tab }) {
   const c = CONFIG[tab];
   if (!c) throw new Error(`Unknown tab: ${tab}`);
+  const narrow = useNarrow();
   const [, redraw] = useState(0);
   const store = useMemo(() => new TabRunStore(tab, () => redraw((n) => n + 1)), [tab]);
   const mounted = useRef(false);
@@ -126,7 +127,11 @@ export default function TabPage({ tab }) {
   }, [tab]);
 
   const scenarios = Object.values(window.BEDROCK_SCENARIOS || {});
-  const scenarioText = (text) => scenarios.find((s) => s.q === text);
+  // Bedrock scenarios share their question and differ in settings, so the Console names each preset by its scenario; the label is a
+  // prefix only the Console shows. A sent scenario always runs its own complete settings.
+  const consoleText = (s) => `${s.label}: ${s.q}`;
+  const scenarioText = (text) => scenarios.find((s) => s.q === text || consoleText(s) === text);
+  const usedScenarios = useRef(new Set());
   const sentAt = useRef(0);
   const send = (given) => {
     const text = (typeof given === "string" ? given : store.draft).trim();
@@ -135,7 +140,7 @@ export default function TabPage({ tab }) {
       // An unedited scenario question retains its complete scenario, not merely the current fields.
       const scenario = scenarioText(text);
       const button = scenario && document.querySelector(`[data-scenario="${scenario.id}"]`);
-      if (button && !button.disabled) { store.setDraft(""); button.click(); return; }
+      if (button && !button.disabled) { usedScenarios.current.add(scenario.id); store.setDraft(""); button.click(); return; }
     } else {
       const button = [...document.querySelectorAll(`#panel-${tab}-legacy .${tab}__prompts button`)].find((b) => b.dataset.q === text);
       if (button && !button.disabled) { store.setDraft(""); button.click(); return; }
@@ -201,12 +206,13 @@ export default function TabPage({ tab }) {
     selected={selected} onSelect={(n) => { authoredSelection.current = n; setSelected(n); }} onCloseDetail={() => { authoredSelection.current = null; setSelected(null); }} working={store.busy} JsonView={Json} onReplay={live.replay} flowControls={live} onSkip={live.skip} runKey={store.run.key} real={store.mode === "real" && tab !== "bedrock"} starterCast={c.cast}
     decision={decisionDenied ? { outcome: "DENY", text: "The controller refused this request. Read the actual call and refusal details in the evidence." } : null} />;
   const header = <header className="review-intro"><h1>{c.title}</h1><span className="tag" data-state="ok">{tab === "bedrock" ? "Simulated" : store.mode === "real" ? "Real" : "Mock"}</span><p>{c.intro}</p><button type="button" onClick={reset}>Clear conversation</button></header>;
-  const consolePrompts = (tab === "aws" ? promptItems : scenarioItems).map(({ id, text, title }) => ({ id, text, title }));
+  const consolePrompts = tab === "aws" ? promptItems.map(({ id, text, title }) => ({ id, text, title })) : scenarios.map((s) => ({ id: s.id, text: consoleText(s), title: s.says }));
+  const usedPrompts = tab === "bedrock" ? scenarios.filter((s) => usedScenarios.current.has(s.id)).map(consoleText) : history;
   const labId = `privilege-a2a-anthropic-demo-${tab}`;
   const run = { hops: liveHops, shown: live.shown, live, selected, onSelect: (n) => { authoredSelection.current = n; setSelected(n); }, runKey: store.run.key, JsonView: Json, mode: tab === "bedrock" ? "mock" : store.mode, decision: decisionDenied ? "DENY" : undefined };
   return <div ref={root} id={`${tab}-app`} className={`review-app ${tab}-app`} data-mode={store.mode} data-testid={`${tab}-app`} hidden={document.getElementById(`panel-${tab}`)?.hidden}>
-    <LabConsole tab={tab} labId={labId} intro={{ title: c.title, ...c.console }} prompts={consolePrompts} usedPrompts={history} busy={store.busy}
-      onFill={(text) => { if (!justSent()) pick(text); }} onAsk={ask} shellBar={{}} agent={agent} run={run} graph={graphFor(tab, liveHops)} header={header}
+    <LabConsole tab={tab} labId={labId} intro={{ title: c.title, ...c.console }} prompts={consolePrompts} usedPrompts={usedPrompts} busy={store.busy}
+      onFill={(text) => { if (!justSent()) pick(text); }} onAsk={ask} shellBar={{}} agent={agent} run={run} graph={graphFor(tab, liveHops, narrow)} header={header}
       layoutProps={{ labId, onStartOver: reset, evidence }} />
   </div>;
 }

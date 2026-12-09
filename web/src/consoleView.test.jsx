@@ -183,3 +183,20 @@ describe("the lab's ShellBar", () => {
     expect(screen.getAllByRole("button", { name: "Console view" }).length).toBeGreaterThan(0);
   });
 });
+
+describe("Bedrock scenarios share one question, so the Console names each by its scenario", () => {
+  const SCENARIOS = { apikey: { id: "apikey", label: "Stored API key", q: "In two sentences, what makes a shared service account risky?", says: "Key injected." }, own: { id: "own", label: "Own role (A1)", q: "In two sentences, what makes a shared service account risky?", says: "Own role." } };
+  test("each preset is distinct, runs its own scenario once, and only that preset is marked used", () => {
+    window.BEDROCK_SCENARIOS = SCENARIOS;
+    const click = vi.fn();
+    for (const id of Object.keys(SCENARIOS)) { const b = document.createElement("button"); b.dataset.scenario = id; b.addEventListener("click", () => click(id)); document.body.append(b); }
+    render(<TabPage tab="bedrock" />);
+    const presets = within(document.querySelector(".console-prompts"));
+    expect(presets.getByRole("button", { name: /^Stored API key: In two sentences/ })).toBeTruthy();
+    fireEvent.click(presets.getByRole("button", { name: /^Own role \(A1\): In two sentences/ }));
+    expect(click.mock.calls).toEqual([["own"]]);
+    expect(document.querySelectorAll(".console-prompt--used")).toHaveLength(1);
+    expect(document.querySelector(".console-prompt--used").textContent).toMatch(/Own role/);
+    delete window.BEDROCK_SCENARIOS;
+  });
+});
