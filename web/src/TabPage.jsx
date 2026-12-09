@@ -25,7 +25,7 @@ const CONFIG = {
     name: "Main agent", initials: "MA", actingFor: "the model caller",
     starterTitle: "Ask through the gateway", blurb: "Send a question with the current IAM and guardrail settings, or choose a scenario. Each scenario applies all of its settings before it runs.",
     placeholder: "Ask a question", maxLength: 4000, promptGroup: "Scenarios", cast: BEDROCK_CAST,
-    controls: ["bedrock-key", "bedrock-guard", "bedrock-flow", "bedrock-iam"],
+    controls: ["bedrock-key", "bedrock-guard", "bedrock-scenarios", "bedrock-flow", "bedrock-iam"],
   },
 };
 

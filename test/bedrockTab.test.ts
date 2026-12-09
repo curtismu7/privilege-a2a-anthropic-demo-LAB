@@ -136,3 +136,11 @@ test('the AWS controller markup survives relocation; only its hidden input id ch
   assert.ok(page.includes(legacy));
   assert.ok(!AWS_PANEL_HTML.includes('bedrock'));
 });
+
+// Review of #102: Story presses the scenario buttons and points a bubble at them, so they must be in the
+// visible page. TabPage moves the controls named in its config; the scenario group has to be one of them.
+test('the Bedrock scenario buttons sit in a group the page moves into view, so Story can point at them', async () => {
+  const { readFileSync } = await import('node:fs');
+  assert.match(BEDROCK_PANEL_HTML, /<div id="bedrock-scenarios" class="bedrock__scenarios"/);
+  assert.match(readFileSync(new URL('../web/src/TabPage.jsx', import.meta.url), 'utf8'), /controls: \[[^\]]*"bedrock-scenarios"/);
+});

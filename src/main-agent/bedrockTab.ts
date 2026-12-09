@@ -77,7 +77,7 @@ ${node('model', 'Bedrock model', 'Amazon Bedrock', 'Answers the prompt: Runtime 
 </fieldset>
 </form>
 <h3 class="aws__h3">Scenarios</h3>
-<div class="bedrock__scenarios" role="group" aria-label="Scenarios: each sets the settings above and runs">${BEDROCK_SCENARIOS.map(scenarioButton).join('')}</div>
+<div id="bedrock-scenarios" class="bedrock__scenarios" role="group" aria-label="Scenarios: each sets the settings above and runs">${BEDROCK_SCENARIOS.map(scenarioButton).join('')}</div>
 <div id="bedrock-answer" class="aws__answer" role="status" aria-live="polite"></div>
 <h3 class="aws__h3">The API calls in this run</h3>
 <ol id="bedrock-reel" class="aws__reel" aria-label="API calls in this run"></ol>
