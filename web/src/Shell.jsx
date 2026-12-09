@@ -1,8 +1,9 @@
-import React, { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import React, { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import ShellBar from "./top-menu/ShellBar.jsx";
 import { applyFontSize } from "./top-menu/TopMenu.jsx";
 import { storyKey, useStoryView } from "./story/StoryToggle.jsx";
 import ModeModal from "./mode-modal/ModeModal.jsx";
+import { getSnapshot, setStory, subscribe } from "./consoleBridge.js";
 
 const StoryRoot = lazy(() => import("./StoryRoot.jsx"));
 export const STORY_PREFIX = "a2a";
@@ -61,6 +62,9 @@ export default function Shell() {
   const [returnTo, setReturnTo] = useState(initialReturn);
   const storyView = useStoryView(STORY_PREFIX);
   const storyOn = storyView[0] === "story";
+  // The page of the visible tab reports Console or Show details, and its kit-only header controls (externalHeader). The About tab has neither.
+  const kit = useSyncExternalStore(subscribe, getSnapshot).tabs[currentTab];
+  const inConsole = kit?.view === "console";
 
   useEffect(() => {
     let live = true;
@@ -102,18 +106,23 @@ export default function Shell() {
     setCurrentTab(tab);
     window.dispatchEvent(new CustomEvent("paad:navigate", { detail: { tab } }));
   }, []);
+  useEffect(() => { setStory(storyOn); }, [storyOn]);
   const leaveStory = useCallback(() => {
     writeStore(storyKey(STORY_PREFIX), "demo");
     try { const u = new URL(window.location.href); if (u.searchParams.has("story")) { u.searchParams.delete("story"); window.history.replaceState(null, "", u); } } catch { /* no address to tidy */ }
     storyView[1]("demo");
   }, [storyView[1]]);
 
+  // Story points at the Show details page. Moving to the Console ends it, as the Console has no Demo | Story switch.
+  useEffect(() => { if (storyOn && inConsole) leaveStory(); }, [storyOn, inConsole, leaveStory]);
+
   return <>
     <ShellBar
       brand={{ mark: "A2A", name: "Privilege A2A", href: "#review" }}
       nav={{ items: NAV, current: currentTab, onSelect: selectTab }}
       mode={{ value: mode, onChange: changeMode, realAvailable, realHint: REAL_HINT, realHintAlways: realAvailable === false }}
-      demoStory={{ value: storyView[0], onChange: storyView[1] }}
+      demoStory={inConsole ? undefined : { value: storyView[0], onChange: storyView[1] }}
+      extra={kit?.extra}
       onReset={() => window.dispatchEvent(new CustomEvent("paad:reset"))}
       help={{ onClick: () => selectTab("about") }}
       theme={{ value: theme, onChange: (next) => { setTheme(next); writeStore(THEME_KEY, next); } }}

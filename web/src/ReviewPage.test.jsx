@@ -10,6 +10,8 @@ beforeEach(() => {
   document.body.innerHTML = '<form id="form"><input id="input"></form><div id="injection-panel-slot"></div><div id="run-obs-drawer"></div><div class="prompts"><button type="button" data-help="injection">Let the blocked data through</button></div>';
   window.__uiMode = () => "real";
   window.__reviewPrompts = prompts;
+  // These tests cover the Agent + Evidence page, which is what Show details opens (the Console is the first view; consoleView.test.jsx).
+  window.sessionStorage.setItem("agentRun.console:privilege-a2a-anthropic-demo", JSON.stringify("details"));
 });
 afterEach(() => {
   cleanup(); fire("paad:reset");
@@ -167,6 +169,8 @@ describe("review page and its existing-controller adapter", () => {
     expect(screen.getByTestId("composer-input").value).toBe("Let the blocked data through");
     expect(screen.queryByText("The complete teaching answer.")).toBeNull();
     expect(fetch).not.toHaveBeenCalled(); expect(submitted).toBe(0);
+    // A control: this spy does see a call made through the same global, so "not called" above is a real observation.
+    fetch.mockResolvedValueOnce({ ok: true }); await globalThis.fetch("/control"); expect(fetch).toHaveBeenCalledTimes(1); fetch.mockClear();
     fireEvent.click(screen.getByTestId("composer-send"));
     expect(await screen.findByText("The complete teaching answer.")).toBeInTheDocument();
     expect(document.querySelector("[data-testid=turn]").textContent).toContain("Let the blocked data through");

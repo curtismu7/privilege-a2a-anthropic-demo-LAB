@@ -20,6 +20,8 @@ const fire = (type, detail) => window.dispatchEvent(new CustomEvent(type, { deta
 
 beforeEach(() => {
   window.__uiMode = () => "real";
+  // These tests cover the Agent + Evidence page, which is what Show details opens (the Console is the first view; consoleView.test.jsx).
+  for (const id of ["", "-aws", "-bedrock"]) window.sessionStorage.setItem(`agentRun.console:privilege-a2a-anthropic-demo${id}`, JSON.stringify("details"));
 });
 afterEach(() => {
   cleanup();

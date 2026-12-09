@@ -24,3 +24,6 @@
 @media (max-width:899px) { .review-app { padding-inline: var(--s-2); } .tab-controls .aws__flow, .tab-controls .bedrock__flow { flex-direction: column; gap: var(--s-2); } }
 /* The kit sizes the agent column to its content, which leaves the greeting a 160px window above a tall dock. Lab-owned: give it a floor that still fits the window, so the type box and Send stay on screen. */
 @media (min-width: 900px) { .review-app .agentcol { min-height: min(40rem, calc(100dvh - 16rem)); } }
+.review-intro .who-line { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); max-width: none; }
+.who-line .who-role { font-size: var(--fs-xs); font-weight: var(--w-bold); text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.who-line .who-link { color: var(--muted); }
