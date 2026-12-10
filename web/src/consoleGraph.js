@@ -26,6 +26,8 @@ export const DEFAULT_GRAPHS = {
       { id: "model", label: "Bedrock model", sub: "Answers" },
     ],
     edges: [["main", "Gateway"], ["Gateway", "AWS STS"], ["Gateway", "AI Guard"], ["Gateway", "model"]],
+    // The gateway fans out to three services: drawn under it, so no line arcs over another box and out of the picture.
+    rows: [[["main", 150], ["Gateway", 450]], [["AWS STS", 150], ["AI Guard", 450], ["model", 750]]],
   },
 };
 
@@ -66,7 +68,8 @@ export function graphFor(tab, hops = [], narrow = false, legs = {}) {
   if (!DEFAULT_GRAPHS[tab]) return undefined;
   const base = routed(tab, DEFAULT_GRAPHS[tab], { ...legs, ...seenLegs(tab, hops) });
   // One row, evenly spaced: a supplied x/y always wins, and a single row keeps the fitted diagram short with the boxes large.
-  const nodes = base.nodes.map((n, i) => ({ ...n, ...place(i, base.nodes.length, narrow) }));
+  const spot = new Map((base.rows || []).flatMap((row, y) => row.map(([id, x]) => [id, { x, y: y * 130 }])));
+  const nodes = base.nodes.map((n, i) => ({ ...n, ...((!narrow && spot.get(n.id)) || place(i, base.nodes.length, narrow)) }));
   const have = new Set(nodes.map((n) => n.id));
   const pairs = new Set(base.edges.map(([a, b]) => `${a}\u0000${b}`));
   const edges = base.edges.map(([source, target]) => ({ source, target }));

@@ -10,12 +10,14 @@ export function traceRefusal(p) {
   const outcomes = new Set(rows.map((r) => r && r.outcome));
   return (rows.length > 0 && outcomes.size === 1 && (outcomes.has("blocked") || outcomes.has("refused")))
     || (p.text !== "Agent request failed" && [400, 401, 403, 429].includes(Number(p.wire && p.wire.status)))
-    || (!p.wire && p.from === "mcp" && /content_blocked|blocked by security policy/i.test(String(p.detail || "").replace(/[\r\n]+/g, " ").slice(0, 1000)));
+    || (p.from === "mcp" && /content_blocked|blocked by security policy/i.test(String(p.detail || "").replace(/[\r\n]+/g, " ").slice(0, 1000)));
 }
 const TITLES = { "mcp-call": "Call the tool", "mcp-result": "Tool result", result: "A2A reply", delegate: "Send the message", model: "Model call", token: "Token issued", card: "Agent Card" };
 const actor = (t, key, fallback) => t[key] || ({ Delivery: "main", Analysis: "analyst", main: "main", concierge: "main", analyst: "analyst", mcp: "mcp", gateway: "gateway", model: "model", security: "AI Guard", "AI Guard": "AI Guard" })[fallback] || fallback || "agent";
 export function traceHop(t, n, source = "mock") {
   const denied = t.kind === "error" && traceRefusal(t);
+  // A policy block says blocked everywhere it is named, never "failed".
+  const blockedReply = denied && / failed$/.test(String(t.text || "")) && /content_blocked|blocked by security policy|response blocked/i.test(String(t.detail || ""));
   const callRequest = (t) => t.request || ({
     delegate: `POST ${t.path || t.url || "/a2a"}\n${t.detail || ""}`,
     "mcp-call": `${t.text || "MCP tool"}\n${t.detail || ""}`,
@@ -27,8 +29,8 @@ export function traceHop(t, n, source = "mock") {
   const to = actor(t, "to", t.kind === "result" ? "main" : t.kind === "delegate" ? "analyst" : from);
   return {
     n, kind: t.kind === "mcp-call" ? "tool-dispatched" : t.kind === "mcp-result" ? "tool-result" : `${t.kind || "trace"}-hop`,
-    title: (t.reel && t.reel.title) || TITLES[t.kind] || (t.kind === "error" && from === "mcp" ? "The tool call failed" : t.text || "Run event"),
-    label: t.text || t.detail || "Run event", from, to, verdict: t.kind === "error" ? denied ? "deny" : "error" : "ok",
+    title: (t.reel && t.reel.title) || TITLES[t.kind] || (blockedReply ? "The tool reply was blocked" : t.kind === "error" && from === "mcp" ? "The tool call failed" : t.text || "Run event"),
+    label: blockedReply ? t.text.replace(/ failed$/, " blocked") : t.text || t.detail || "Run event", from, to, verdict: t.kind === "error" ? denied ? "deny" : "error" : "ok",
     source, mock: source === "mock" ? true : source === "real" ? false : undefined, request: callRequest(t), response: t.response || (t.wire?.status ? { status: t.wire.status, body: t.detail || "" } : t.detail || ""),
     detail: t.detail || "", fact: t.at || "", narrative: t.detail || t.text || "", token: t.token, challenge: t.challenge, category: t.category, obs: t.obs,
   };

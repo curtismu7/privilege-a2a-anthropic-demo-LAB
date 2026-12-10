@@ -9,8 +9,10 @@ describe("the default diagram of each tab (no blank diagram before the first run
     for (const tab of Object.keys(DEFAULT_GRAPHS)) {
       const g = graphFor(tab);
       expect(g.edges.length).toBeGreaterThan(0);
-      expect(new Set(g.nodes.map((n) => n.y))).toEqual(new Set([0]));
-      expect(g.nodes.map((n) => n.x)).toEqual(g.nodes.map((_, i) => i * (g.nodes.length > 4 ? 240 : 300)));
+      if (!DEFAULT_GRAPHS[tab].rows) {
+        expect(new Set(g.nodes.map((n) => n.y))).toEqual(new Set([0]));
+        expect(g.nodes.map((n) => n.x)).toEqual(g.nodes.map((_, i) => i * 300));
+      }
       for (const e of g.edges) expect(g.nodes.map((n) => n.id)).toEqual(expect.arrayContaining([e.source, e.target]));
     }
   });

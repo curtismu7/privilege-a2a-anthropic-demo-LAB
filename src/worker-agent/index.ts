@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import { mcpStatusOf } from '../main-agent/httpStatus.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import Anthropic from '@anthropic-ai/sdk';
 import { DefaultRequestHandler, InMemoryTaskStore } from '@a2a-js/sdk/server';
@@ -64,10 +65,10 @@ const TOOL_ACTIONS: Record<string, string> = {
   open_ticket: 'Open a ticket',
 };
 
-function emitTrace(contextId: string, kind: string, text: string, detail = '', from?: string, to?: string, tokens?: { input: number; output: number }): void {
+function emitTrace(contextId: string, kind: string, text: string, detail = '', from?: string, to?: string, tokens?: { input: number; output: number }, status?: number): void {
   // A tool leg says when it went through the AI Gateway, so the page draws the gateway only where it was.
   const via = (from === 'mcp' || to === 'mcp') && gatewayRoute(config.mcpUrl) ? { via: 'gateway' } : {};
-  traceEmitter.emit('event', { contextId, kind, text, detail, from, to, tokens, ...via, at: new Date().toISOString() });
+  traceEmitter.emit('event', { contextId, kind, text, detail, from, to, tokens, ...via, ...(status ? { wire: { status } } : {}), at: new Date().toISOString() });
 }
 
 function textFromMcp(result: unknown): string {
@@ -177,7 +178,7 @@ async function runAnalyst(question: string, contextId: string, profile: { vertic
           results.push({ type: 'tool_result', tool_use_id: call.id, content, ...(result.isError ? { is_error: true } : {}) });
         } catch (error) {
           const message = error instanceof Error ? error.message : 'MCP tool call failed';
-          emitTrace(contextId, 'error', `${action} failed`, `MCP tool: ${tool.name}\n${message}`, 'mcp', 'analyst');
+          emitTrace(contextId, 'error', `${action} failed`, `MCP tool: ${tool.name}\n${message}`, 'mcp', 'analyst', undefined, mcpStatusOf(error));
           results.push({ type: 'tool_result', tool_use_id: call.id, content: message, is_error: true });
         }
       }

@@ -202,7 +202,7 @@ export default function TabPage({ tab }) {
     lead={provenance ? <p className="ev-muted" data-testid="evidence-provenance">{provenance}</p> : null}
     selected={selected} onSelect={(n) => { authoredSelection.current = n; setSelected(n); }} onCloseDetail={() => { authoredSelection.current = null; setSelected(null); }} working={store.busy} JsonView={Json} onReplay={live.replay} flowControls={live} onSkip={live.skip} runKey={store.run.key} real={store.mode === "real" && tab !== "bedrock"} starterCast={c.cast}
     decision={decisionDenied ? { outcome: "DENY", text: "The controller refused this request. Read the actual call and refusal details in the evidence." } : null} />;
-  const header = <header className="review-intro"><h1>{c.title}</h1><span className="tag" data-state="ok">{tab === "bedrock" ? "Simulated" : store.mode === "real" ? "Real" : "Mock"}</span><p>{c.intro}</p><button type="button" onClick={reset}>Clear conversation</button></header>;
+  const header = <header className="review-intro"><h1>{c.title}</h1><span className="tag" data-state="ok">{tab === "bedrock" ? "Simulated" : store.mode === "real" ? "Real" : "Mock"}</span><p>{c.intro}</p></header>;
   const consolePrompts = tab === "aws" ? promptItems.map(({ id, text, title }) => ({ id, text, title })) : scenarios.map((s) => ({ id: s.id, text: consoleText(s), title: s.says }));
   const usedPrompts = tab === "bedrock" ? scenarios.filter((s) => usedScenarios.current.has(s.id)).map(consoleText) : history;
   const labId = `privilege-a2a-anthropic-demo-${tab}`;
