@@ -64,6 +64,8 @@ Other variable: `None` (Docker host port). Keep both inside 6880-6889.
 
 ## How it works through the gateway
 
+The page draws the AI Gateway on a leg only when that leg really goes through it: its route is `https` and not on this machine (Mock draws tab 1's simulated design). The Docker setup keeps the worker's `MCP_URL` on the local MCP container, so in Real there the tool leg is drawn direct.
+
 In gateway mode every hop goes through the PingOne Agent Privilege, and
 each agent presents only its own agent key:
 

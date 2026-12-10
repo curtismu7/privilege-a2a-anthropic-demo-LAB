@@ -10,6 +10,7 @@ import type { MockCaseId } from './mockChat.js';
 export interface SimulatedStep { delayMs: number; event: 'trace' | 'token' | 'done'; payload: Record<string, unknown> }
 export interface SimulatedRun { kind: 'allowed' | 'blocked'; steps: SimulatedStep[] }
 
+const VIA = 'gateway';
 const GATEWAY = 'https://gateway.example/workeragent/a2a/jsonrpc';
 const KEY = '<agent access key, simulated>';
 // The hop's call line is the shape a live run sends through the gateway; the note under it says this one was not sent (criterion 19: nothing made up).
@@ -28,12 +29,12 @@ const response = (answer: string): string => `HTTP 200\n\n${JSON.stringify({ jso
 function build(question: string, tool: string, toolInput: string, outcome: SimulatedStep, answer: string, kind: SimulatedRun['kind']): SimulatedRun {
   const head = [
     { delayMs: 0, event: 'trace', payload: { kind: 'model', from: 'main', to: 'main', text: 'main agent · simulated model' } },
-    { delayMs: 500, event: 'trace', payload: { from: 'main', to: 'analyst', kind: 'delegate', text: 'concierge → analyst_agent', detail: question, request: request(question), refs: ['a2a-5.3', 'a2a-9.4.1', 'rfc6750-2.1', 'a2a-7.3'], credential: KEY } },
+    { delayMs: 500, event: 'trace', payload: { via: VIA, from: 'main', to: 'analyst', kind: 'delegate', text: 'concierge → analyst_agent', detail: question, request: request(question), refs: ['a2a-5.3', 'a2a-9.4.1', 'rfc6750-2.1', 'a2a-7.3'], credential: KEY } },
     { delayMs: 600, event: 'trace', payload: { kind: 'model', text: 'analyst · simulated model', detail: '', from: 'analyst', to: 'analyst' } },
-    { delayMs: 400, event: 'trace', payload: { kind: 'mcp-call', text: `analyst → ${tool}`, detail: toolInput, from: 'analyst', to: 'mcp' } },
+    { delayMs: 400, event: 'trace', payload: { via: VIA, kind: 'mcp-call', text: `analyst → ${tool}`, detail: toolInput, from: 'analyst', to: 'mcp' } },
     outcome,
     { delayMs: 600, event: 'trace', payload: { kind: 'model', text: 'analyst · simulated model', detail: '', from: 'analyst', to: 'analyst' } },
-    { delayMs: 500, event: 'trace', payload: { from: 'analyst', to: 'main', kind: 'result', text: 'analyst_agent returned', detail: answer, response: response(answer) } },
+    { delayMs: 500, event: 'trace', payload: { via: VIA, from: 'analyst', to: 'main', kind: 'result', text: 'analyst_agent returned', detail: answer, response: response(answer) } },
     { delayMs: 200, event: 'token', payload: { text: answer } },
   ] as SimulatedStep[];
   return { kind, steps: head };
@@ -56,7 +57,7 @@ function entitlementsRun(userId: string, question: string): SimulatedRun {
   const who = `${user.name} (${user.employmentType}, ${user.department}, status ${user.status})`;
   const answer = `${who} has ${held.length} access grant${held.length === 1 ? '' : 's'} on file:\n\n${held.map(grantLine).join('\n')}\n\n${flags.length ? `${flags.join(' ')}\n\n` : ''}The email address came back as [REDACTED:pii]. ${SIMULATED}`;
   return build(question, 'list_entitlements', JSON.stringify({ user: user.name }),
-    { delayMs: 500, event: 'trace', payload: { kind: 'mcp-result', text: 'list_entitlements returned', detail: JSON.stringify(reply, null, 2), from: 'mcp', to: 'analyst' } },
+    { delayMs: 500, event: 'trace', payload: { via: VIA, kind: 'mcp-result', text: 'list_entitlements returned', detail: JSON.stringify(reply, null, 2), from: 'mcp', to: 'analyst' } },
     answer, 'allowed');
 }
 
@@ -64,12 +65,12 @@ function entitlementsRun(userId: string, question: string): SimulatedRun {
 export function simulatedRunFor(id: MockCaseId, question: string): SimulatedRun {
   if (id === 'resource') {
     return build(question, 'get_access_grants', '{"resource":"passenger-records-db"}',
-      { delayMs: 500, event: 'trace', payload: { kind: 'error', text: 'get_access_grants failed', detail: 'Streamable HTTP error: Error POSTing to endpoint: {"error":{"code":"content_blocked","message":"response blocked by security policy"}}', from: 'mcp', to: 'analyst', obs: [{ layer: 'privilege', outcome: 'blocked', message: "A tool reply was stopped on its way back: the gateway's content check said it was blocked (simulated)" }, { layer: 'gateway', outcome: 'blocked', message: 'The gateway did not pass the tool reply from mcp to analyst (simulated)' }] } },
+      { delayMs: 500, event: 'trace', payload: { via: VIA, kind: 'error', text: 'get_access_grants failed', detail: 'Streamable HTTP error: Error POSTing to endpoint: {"error":{"code":"content_blocked","message":"response blocked by security policy"}}', from: 'mcp', to: 'analyst', obs: [{ layer: 'privilege', outcome: 'blocked', message: "A tool reply was stopped on its way back: the gateway's content check said it was blocked (simulated)" }, { layer: 'gateway', outcome: 'blocked', message: 'The gateway did not pass the tool reply from mcp to analyst (simulated)' }] } },
       BLOCKED_ANSWER, 'blocked');
   }
   if (id === 'bob') {
     return build(question, 'list_entitlements', '{"user":"Bob Reyes"}',
-      { delayMs: 500, event: 'trace', payload: { kind: 'mcp-result', text: 'list_entitlements returned', detail: JSON.stringify(TOOL_REPLY, null, 2), from: 'mcp', to: 'analyst' } },
+      { delayMs: 500, event: 'trace', payload: { via: VIA, kind: 'mcp-result', text: 'list_entitlements returned', detail: JSON.stringify(TOOL_REPLY, null, 2), from: 'mcp', to: 'analyst' } },
       BOB_ANSWER, 'allowed');
   }
   return entitlementsRun(id === 'carol' ? 'carol.nguyen' : 'erin.walsh', question);

@@ -1,4 +1,5 @@
 import { traceRefusal } from "./reviewAdapter.js";
+import { throughGateway } from "./gatewayHops.js";
 
 // Presentation-only mirrors of the existing AWS and Bedrock controllers. They never fetch, choose settings or decide an outcome.
 export const AWS_CAST = [
@@ -64,7 +65,9 @@ export class TabRunStore {
     if (h.verdict === "deny") a.refused = true;
     if (this.tab === "aws" && t.kind === "error" && !traceRefusal(t)) a.failed = true;
     if (!a.hops.length) this.run = { key: a.id, hops: [] };
-    a.hops.push(h); this.run = { key: a.id, hops: [...a.hops] }; this.notify(); return h;
+    const steps = this.tab === "aws" ? throughGateway(h, t, a.route || (a.route = {}), "Gateway") : [h];
+    for (const step of steps) a.hops.push({ ...step, n: a.hops.length + 1 });
+    this.run = { key: a.id, hops: [...a.hops] }; this.notify(); return a.hops.at(-1);
   }
   token(text) { const a = this.active; if (!a) return; a.answer = (a.answer || "") + String(text || ""); this.answer = a.answer; this.notify(); }
   error(text, outcome = "error") {

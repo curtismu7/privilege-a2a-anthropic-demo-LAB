@@ -38,6 +38,9 @@ test('a run against the simulated AWS agent reads the card, sends the message an
     assert.equal(events[1]?.toLabel, 'AWS agent (simulated stand-in)');
     assert.equal(events[2]?.from, AWS_AGENT);
     assert.equal(events[2]?.wire?.status, 200);
+    // Nothing in this run went through a gateway, so no event may say or imply it did.
+    assert.equal(events[1]?.text, `main → ${AWS_AGENT} (local stand-in)`);
+    assert.deepEqual(events.map((event) => event.via), [undefined, undefined, undefined]);
   });
 });
 
@@ -217,4 +220,22 @@ test('masking happens before truncation, so a cut inside an account id cannot le
   assert.ok(shown.length > 3900, 'the response was cut');
   assert.ok(!/\d{6,}/.test(shown), 'no run of six or more digits may remain in the response shown');
   assert.ok(!shown.includes('11112'), 'no leading digits of the id may remain');
+});
+
+test('on a gateway route every event of the run says it went through the gateway, the reply and the metadata read included', async () => {
+  const url = 'https://gateway.example/aws-agent/a2a';
+  const reply = (body: unknown, status = 200, headers: Record<string, string> = {}): Response => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+  const seen = collect();
+  const fetchImpl = (async (_input: unknown, init?: RequestInit) => init?.method === 'POST'
+    ? reply({ jsonrpc: '2.0', id: 1, result: { kind: 'message', role: 'agent', parts: [{ kind: 'text', text: 'done' }] } })
+    : reply({ name: 'Cloud Access Agent', description: 'd' })) as typeof fetch;
+  await runAwsAgent({ url, bearer: KEY, message: 'q', emit: seen.emit, fetchImpl });
+  assert.deepEqual(seen.events.map(e => [e.kind, e.via]), [['card', 'gateway'], ['delegate', 'gateway'], ['result', 'gateway']]);
+
+  const refused = collect();
+  const refusing = (async (input: unknown, init?: RequestInit) => init?.method === 'POST'
+    ? reply({ error: 'no' }, 401, { 'WWW-Authenticate': 'Bearer resource_metadata="https://gateway.example/.well-known/oauth-protected-resource"' })
+    : String(input).includes('oauth-protected-resource') ? reply({ authorization_servers: [] }) : reply({ name: 'n' })) as typeof fetch;
+  await assert.rejects(runAwsAgent({ url, bearer: KEY, message: 'q', emit: refused.emit, fetchImpl: refusing }));
+  assert.equal(refused.events.find(e => e.kind === 'metadata')?.via, 'gateway');
 });

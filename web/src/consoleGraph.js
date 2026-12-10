@@ -29,11 +29,42 @@ export const DEFAULT_GRAPHS = {
   },
 };
 
+// The gateway is drawn only on the routes that go through it (`legs`, all true for the simulated design tab 1 and the live aws path).
+function routed(tab, base, legs) {
+  if (tab === "review") {
+    const a2a = legs.a2a !== false, mcp = legs.mcp !== false;
+    if (!a2a && !mcp) return base;
+    const [main, analyst, tool] = base.nodes;
+    return {
+      nodes: [main, { id: "gateway", label: "AI Gateway", sub: "Checks each call" }, analyst, tool],
+      edges: [...(a2a ? [["main", "gateway"], ["gateway", "analyst"]] : [["main", "analyst"]]), ...(mcp ? [["analyst", "gateway"], ["gateway", "mcp"]] : [["analyst", "mcp"]])],
+    };
+  }
+  if (tab === "aws" && legs.aws === false) {
+    const [custodian, main, gateway, aws] = base.nodes;
+    return { nodes: [custodian, main, aws, { ...gateway, sub: "Not in this run's path" }], edges: [["custodian", "main"], ["main", "AWS agent"]] };
+  }
+  return base;
+}
+
+// What a run shows about a leg wins over what was expected before it: a box or arrow the run contradicts is not left on the diagram.
+function seenLegs(tab, hops) {
+  const seen = {};
+  for (const h of hops || []) {
+    if (!h) continue;
+    if (tab === "review") {
+      if (h.kind === "delegate-hop") seen.a2a = h.to === "gateway";
+      if (h.kind === "tool-dispatched") seen.mcp = h.to === "gateway";
+    } else if (tab === "aws" && (h.kind === "delegate-hop" || h.kind === "card-hop")) seen.aws = h.to === "Gateway";
+  }
+  return seen;
+}
+
 // The default boxes and routes, plus any actor or route the run actually used, so a hop is never dropped from the diagram
 // and the layout does not jump when the first hop arrives. A supplied graph never carries a hop of its own.
-export function graphFor(tab, hops = [], narrow = false) {
-  const base = DEFAULT_GRAPHS[tab];
-  if (!base) return undefined;
+export function graphFor(tab, hops = [], narrow = false, legs = {}) {
+  if (!DEFAULT_GRAPHS[tab]) return undefined;
+  const base = routed(tab, DEFAULT_GRAPHS[tab], { ...legs, ...seenLegs(tab, hops) });
   // One row, evenly spaced: a supplied x/y always wins, and a single row keeps the fitted diagram short with the boxes large.
   const nodes = base.nodes.map((n, i) => ({ ...n, ...place(i, base.nodes.length, narrow) }));
   const have = new Set(nodes.map((n) => n.id));
@@ -46,6 +77,17 @@ export function graphFor(tab, hops = [], narrow = false) {
     if (!pairs.has(key)) { pairs.add(key); edges.push({ source: h.from, target: h.to }); }
   }
   return { nodes, edges };
+}
+
+// Which routes go through the AI Gateway, for the diagram before a run. Mock draws tab 1's simulated design and tab 2's local stand-in.
+// Real uses the page's own /status read (awsTab.ts publishes it); the MCP route belongs to the worker, so it is drawn through the
+// gateway only once a run shows it.
+export function useGatewayLegs(mode) {
+  const read = () => (typeof window !== "undefined" ? window.__routeStatus : null) || null;
+  const [status, setStatus] = useState(read);
+  useEffect(() => { const on = () => setStatus(read()); on(); window.addEventListener("paad:status", on); return () => window.removeEventListener("paad:status", on); }, []);
+  if (mode !== "real") return { a2a: true, mcp: true, aws: false };
+  return { a2a: Boolean(status?.a2aViaGateway), mcp: false, aws: status?.awsAgent?.viaGateway === true };
 }
 
 const QUERY = "(max-width: 900px)";

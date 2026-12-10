@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import AgentColumn from "./agent-run/AgentColumn.jsx";
 import EvidenceColumn from "./agent-run/EvidenceColumn.jsx";
 import LabConsole, { stepOf } from "./LabConsole.jsx";
-import { graphFor, useNarrow } from "./consoleGraph.js";
+import { graphFor, useGatewayLegs, useNarrow } from "./consoleGraph.js";
 import useRevealedHops from "./agent-run/useRevealedHops.js";
 import { nowOf } from "./agent-run/nowLine.js";
 import { ReviewStore, setInjectionPayload } from "./reviewAdapter.js";
@@ -108,6 +108,7 @@ export default function ReviewPage() {
     store.setDraft(""); store.legacyInput.value = text; document.getElementById("form")?.requestSubmit(); store.legacyInput.value = "";
   };
   const pick = (item) => { store.setDraft(item.text); setPromptVersion((n) => n + 1); };
+  const legs = useGatewayLegs(store.mode);
   const liveHops = store.active?.hops.length ? store.active.hops : store.run.hops;
   // Streaming and completion are the same run; a fresh completion key would flash empty evidence and replay its rows.
   const liveKey = store.run.key;
@@ -154,7 +155,7 @@ export default function ReviewPage() {
   const run = { hops: liveHops, shown: live.shown, live, selected, onSelect: (n) => { authoredSelection.current = n; setSelected(n); }, runKey: liveKey, JsonView: Json, mode: store.mode, decision: denied ? "DENY" : undefined };
   return <div ref={page} id="review-app" className="review-app" data-mode={store.mode} data-evidence={store.run.hops.map((h) => `${h.label} ${h.detail} ${h.response}`).join("\n")}>
     <LabConsole tab="review" labId="privilege-a2a-anthropic-demo" intro={CONSOLE_INTRO} prompts={[...consolePrompts, ...extraPrompts]} usedPrompts={history} busy={busy}
-      shellBar={{}} agent={agent} run={run} graph={graphFor("review", liveHops, narrow)} header={header}
+      shellBar={{}} agent={agent} run={run} graph={graphFor("review", liveHops, narrow, legs)} header={header}
       layoutProps={{ labId: "privilege-a2a-anthropic-demo", onStartOver: reset, evidence }} />
   </div>;
 }

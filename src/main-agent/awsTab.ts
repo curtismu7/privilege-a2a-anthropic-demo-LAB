@@ -156,6 +156,7 @@ function resetFlow(){IDS.forEach(function(id){setState(id,'idle')})}
 var refuseNoteLive=document.getElementById('aws-refuse-note').textContent,subGatewayLive=document.getElementById('aws-sub-gateway').textContent;
 var routeSeq=0;function loadRoute(){var seq=++routeSeq;fetch('/status').then(function(r){return r.json()}).then(function(s){if(seq!==routeSeq)return;
   var info=s.awsAgent||{};simulated=Boolean(info.simulated);
+  window.__routeStatus=s;window.dispatchEvent(new Event('paad:status'));
   document.getElementById('aws-name-custodian').textContent=info.custodian||'Custodian';
   document.getElementById('aws-mode').textContent=simulated
     ?'SIMULATED: no AI Gateway and no AWS in this run. The AWS agent is a local stand-in. Set AWS_AGENT_A2A_URL to your gateway route to go live.'

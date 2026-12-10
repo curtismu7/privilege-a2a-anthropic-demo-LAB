@@ -40,6 +40,8 @@ export interface ChainEvent {
   refs?: string[];
   /** On a refused call: the WWW-Authenticate challenge, read into its parts. */
   challenge?: Challenge;
+  /** Set when this call went through the AI Gateway. */
+  via?: 'gateway';
   /** Display names, present only when a vertical profile was supplied. */
   fromLabel?: string;
   toLabel?: string;

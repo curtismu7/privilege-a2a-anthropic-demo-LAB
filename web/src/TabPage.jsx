@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import AgentColumn from "./agent-run/AgentColumn.jsx";
 import EvidenceColumn from "./agent-run/EvidenceColumn.jsx";
 import LabConsole, { stepOf } from "./LabConsole.jsx";
-import { graphFor, useNarrow } from "./consoleGraph.js";
+import { graphFor, useGatewayLegs, useNarrow } from "./consoleGraph.js";
 import useRevealedHops from "./agent-run/useRevealedHops.js";
 import { nowOf } from "./agent-run/nowLine.js";
 import { governanceOf } from "./agent-run/governance.js";
@@ -160,6 +160,7 @@ export default function TabPage({ tab }) {
     if (input) { store.setDraft(""); input.value = text; form.requestSubmit(); }
   };
   const pick = (text) => store.setDraft(text);
+  const legs = useGatewayLegs(store.mode);
   const liveHops = store.active?.hops.length ? store.active.hops : store.run.hops;
   const live = useRevealedHops({ hops: liveHops, runKey: store.run.key });
   finishReveal.current = () => { if (!live.done && live.shown.length) live.skip(); };
@@ -208,7 +209,7 @@ export default function TabPage({ tab }) {
   const run = { hops: liveHops, shown: live.shown, live, selected, onSelect: (n) => { authoredSelection.current = n; setSelected(n); }, runKey: store.run.key, JsonView: Json, mode: tab === "bedrock" ? "mock" : store.mode, decision: decisionDenied ? "DENY" : undefined };
   return <div ref={root} id={`${tab}-app`} className={`review-app ${tab}-app`} data-mode={store.mode} data-testid={`${tab}-app`} hidden={document.getElementById(`panel-${tab}`)?.hidden}>
     <LabConsole tab={tab} labId={labId} intro={{ title: c.title, ...c.console }} prompts={consolePrompts} usedPrompts={usedPrompts} busy={store.busy}
-      shellBar={{}} agent={agent} run={run} graph={graphFor(tab, liveHops, narrow)} header={header}
+      shellBar={{}} agent={agent} run={run} graph={graphFor(tab, liveHops, narrow, legs)} header={header}
       layoutProps={{ labId, onStartOver: reset, evidence }} />
   </div>;
 }

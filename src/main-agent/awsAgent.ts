@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { gatewayRoute } from '../config.js';
 import { MAIN, maskKey, pretty, type CardSummary, type ChainEvent, type WireFacts } from './chain.js';
 import { parseChallenge, type Challenge } from './challenge.js';
 import { AWS_CARD_REFS, AWS_DELEGATE_REFS, ERROR_REFS, METADATA_REFS, REFUSED_REFS } from './reelRefs.js';
@@ -167,6 +168,7 @@ export async function runAwsAgent(options: AwsAgentOptions): Promise<string> {
     to: AWS_AGENT,
     toLabel: options.simulated ? 'AWS agent (simulated stand-in)' : 'AWS agent (AgentCore, through Privilege)',
     ...(credential ? { credential } : {}),
+    ...(!options.simulated && gatewayRoute(url) ? { via: 'gateway' as const } : {}),
   };
   const auth: Record<string, string> = bearer ? { Authorization: `Bearer ${bearer}` } : {};
   // The same credential goes on the card read and on the message, so one decoded view serves both. Never the raw token.
@@ -192,7 +194,7 @@ export async function runAwsAgent(options: AwsAgentOptions): Promise<string> {
   const readMetadata = async (challenge: Challenge): Promise<void> => {
     const address = challenge.params.resource_metadata;
     if (!address) return;
-    const metaRoute = { from: MAIN, to: AWS_AGENT, ...(route.toLabel ? { toLabel: route.toLabel } : {}) };
+    const metaRoute = { from: MAIN, to: AWS_AGENT, ...(route.toLabel ? { toLabel: route.toLabel } : {}), ...(route.via ? { via: route.via } : {}) };
     const shownAddress = maskAccountIds(address);
     const skipped = (why: string): void => emit({ ...metaRoute, kind: 'metadata', text: 'Sign-in metadata not read', detail: why, request: `GET ${shownAddress}`, refs: [...METADATA_REFS] });
     let target: URL;
@@ -280,7 +282,7 @@ export async function runAwsAgent(options: AwsAgentOptions): Promise<string> {
   };
   const sent = JSON.stringify(payload);
   emit({
-    ...route, kind: 'delegate', text: `main → ${AWS_AGENT} through Privilege${options.refusalDemo ? ' (deliberately invalid credential)' : ''}`, detail: message,
+    ...route, kind: 'delegate', text: `main → ${AWS_AGENT} ${options.simulated ? '(local stand-in)' : 'through Privilege'}${options.refusalDemo ? ' (deliberately invalid credential)' : ''}`, detail: message,
     request: `POST ${shownUrl}\nContent-Type: application/json${shownAuth}\n\n${JSON.stringify(payload, null, 2)}`, wire: { rpcId, messageId },
     ...tokenView, refs: [...AWS_DELEGATE_REFS],
   });
@@ -320,7 +322,7 @@ export async function runAwsAgent(options: AwsAgentOptions): Promise<string> {
   if (!answer) fail(state ? `The AWS agent's task is ${state} and returned no text` : 'The AWS agent replied with no text', { status, rpcId }, raw);
 
   emit({
-    kind: 'result', from: AWS_AGENT, to: MAIN, text: `${AWS_AGENT} returned`, detail: answer,
+    kind: 'result', from: AWS_AGENT, to: MAIN, ...(route.via ? { via: route.via } : {}), text: `${AWS_AGENT} returned`, detail: answer,
     elapsedMs: Date.now() - started, response: clip(pretty(raw)),
     wire: { status, rpcId, kind: text(result.kind), role: text(record(record(result.status).message).role) },
   });
