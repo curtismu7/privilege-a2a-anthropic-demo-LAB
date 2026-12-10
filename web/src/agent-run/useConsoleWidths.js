@@ -225,8 +225,9 @@ export function useEvidenceHeight(labId, panel, collapsed) {
 export function useDiagramHeight(labId) {
   const phone = useMediaQuery("(max-width: 1100px)");
   const key = `agentRun.console-diagram-height:${labId}`;
+  const initial = phone ? 200 : 240;
   const [height, setHeight] = useState(() => {
-    try { const value = Number(localStorage.getItem(key)); return value >= 160 && value <= 720 ? value : phone ? 200 : 240; } catch { return phone ? 200 : 240; }
+    try { const value = Number(localStorage.getItem(key)); return value >= 160 && value <= 720 ? value : initial; } catch { return initial; }
   });
   const stopDrag = useRef(() => {});
   useEffect(() => () => stopDrag.current(), []);
@@ -259,5 +260,7 @@ export function useDiagramHeight(labId) {
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   };
-  return { height, onKeyDown, onPointerDown };
+  // Dragged past the default, the graph grows with the canvas, up to 2x.
+  const maxZoom = Math.min(2, Math.max(1, height / initial));
+  return { height, maxZoom, onKeyDown, onPointerDown };
 }

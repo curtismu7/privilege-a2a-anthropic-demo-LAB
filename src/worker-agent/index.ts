@@ -11,6 +11,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { analystCard } from '../agent-card.js';
 import { describeMode, gatewayRoute, workerAgentConfig } from '../config.js';
 import { heuristicArgs, parseMetadata, parseMode, parseUserName, pickTool } from '../profile.js';
+import { isBlockedText } from '../runObs.js';
 import { VERTICALS, resolveVertical } from '../mcp-server/verticals.js';
 import { AIRLINE } from '../vendor/cast.js';
 
@@ -134,12 +135,16 @@ async function runAnalyst(question: string, contextId: string, profile: { vertic
     }));
     const messages: Anthropic.MessageParam[] = [{ role: 'user', content: question }];
 
+    // A tool whose reply the gateway blocked is withdrawn for the rest of the run: asking again only repeats the block.
+    const blocked = new Set<string>();
     for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
+      const open = toolDefinitions.filter(tool => !blocked.has(tool.name));
+      if (open.length === 0) break;
       const response = await config.anthropic.messages.create({
         model: config.model,
         max_tokens: MAX_OUTPUT_TOKENS,
         system: instruction,
-        tools: toolDefinitions,
+        tools: open,
         tool_choice: { type: 'auto', disable_parallel_tool_use: true },
         messages,
       });
@@ -168,6 +173,10 @@ async function runAnalyst(question: string, contextId: string, profile: { vertic
           results.push({ type: 'tool_result', tool_use_id: call.id, content: `Tool ${call.name} was not offered by the MCP server.`, is_error: true });
           continue;
         }
+        if (blocked.has(tool.name)) {
+          results.push({ type: 'tool_result', tool_use_id: call.id, content: `The gateway already blocked ${tool.name}; it was not called again.`, is_error: true });
+          continue;
+        }
         const action = TOOL_ACTIONS[tool.name] ?? 'Read access data';
         emitTrace(contextId, 'mcp-call', action, `MCP tool: ${tool.name}\n${JSON.stringify(call.input)}`, 'analyst', 'mcp');
         try {
@@ -179,6 +188,7 @@ async function runAnalyst(question: string, contextId: string, profile: { vertic
         } catch (error) {
           const message = error instanceof Error ? error.message : 'MCP tool call failed';
           emitTrace(contextId, 'error', `${action} failed`, `MCP tool: ${tool.name}\n${message}`, 'mcp', 'analyst', undefined, mcpStatusOf(error));
+          if (isBlockedText(message)) blocked.add(tool.name);
           results.push({ type: 'tool_result', tool_use_id: call.id, content: message, is_error: true });
         }
       }
