@@ -64,7 +64,7 @@ describe("AWS and Bedrock evidence mapping", () => {
   test("retains only the lab's allowed decoded token fields, not a raw credential", () => {
     const h = awsHop({ kind: "token", text: "Get a token", token: { kind: "jwt", header: { alg: "RS256" }, claims: { iss: "https://id.example", sub: "agent", exp: 1800000000 }, signature: "hidden" } }, 1, "real");
     expect(h.response.body.access_token.header.alg).toBe("RS256");
-    expect(h.response.body.access_token.claims.sub).toBe("agent");
+    expect(h.response.body.access_token.payload.sub).toBe("agent");
     expect(JSON.stringify(h)).not.toMatch(/Bearer [A-Za-z0-9_-]{8}/);
     const opaque = awsHop({ kind: "token", token: { kind: "opaque", length: 32 } }, 1, "real");
     expect(opaque.response.body.access_token).toBe("<hidden>");
@@ -105,7 +105,16 @@ describe("AWS and Bedrock evidence mapping", () => {
     expect(screen.getByTestId("tokens-view")).toBeTruthy();
     expect(screen.getByTestId("token-card-1")).toHaveTextContent("Masked by the lab");
     expect(screen.getByTestId("agent-keys-only")).toBeTruthy();
-    const card = a.store.run.hops.find((hop) => hop.kind === "card-hop");
+    // Replace the opaque key with a decoded token: its header and claims panes must survive Console -> Details.
+    act(() => {
+      a.start("Show the decoded token");
+      a.trace({ kind: "delegate", text: "Delegated call", token: { kind: "jwt", header: { alg: "RS256" }, claims: { iss: "https://issuer.example", sub: "agent" }, signature: "hidden" } });
+      a.token("Decoded answer"); a.finish(true);
+      window.__tabTestLive.skip();
+    });
+    expect(screen.getByTestId("tokens-header")).toBeTruthy();
+    expect(screen.getByTestId("tokens-claims")).toBeTruthy();
+    const card = a.store.turns.find((turn) => turn.you === "What does this agent do?")?.steps.find((hop) => hop.kind === "card-hop");
     expect(card.response.body.detail.agentResponse).toContain("Stub agent");
   });
 

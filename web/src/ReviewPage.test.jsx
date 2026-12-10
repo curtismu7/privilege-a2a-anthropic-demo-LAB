@@ -1,5 +1,5 @@
 import React from "react";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import ReviewPage from "./ReviewPage.jsx";
 import { traceHop } from "./reviewAdapter.js";
@@ -31,6 +31,19 @@ describe("review page and its existing-controller adapter", () => {
     const key = traceHop({ kind: "delegate", text: "Key call", token: { kind: "opaque", length: 42 } }, 2, "real");
     expect(tokensOf([key])[0]).toMatchObject({ masked: true, raw: null });
   });
+  test("renders answer text with harmless formatting markers and no HTML interpretation", () => {
+    render(<ReviewPage />);
+    const adapter = window.__reviewAdapter;
+    act(() => {
+      adapter.start("Formatting", "review");
+      adapter.token("The analyst now.\n\n## Access Review\n\n**Allowed** with `token` <img src=x onerror=alert(1)>");
+      adapter.token("tail"); adapter.finish(true);
+    });
+    const answer = screen.getByTestId("turn-answer-text");
+    expect(answer.textContent).toBe("The analyst now.\n\n## Access Review\n\n**Allowed** with `token` <img src=x onerror=alert(1)>tail");
+    expect(answer.querySelector("img,h1,h2,strong,code")).toBeNull();
+  });
+
   test("mounts the shared columns and maps actual controller events without owning HTTP", async () => {
     const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
     render(<ReviewPage />);
@@ -144,6 +157,28 @@ describe("review page and its existing-controller adapter", () => {
     expect(screen.getByTestId("step-detail")).toHaveAttribute("aria-label", "Step 1 detail");
     // A pending question changes the store, not the completed run's evidence: Story's target stays selected.
     act(() => adapter.start("Pending next question", "review"));
+    expect(screen.getByTestId("step-detail")).toHaveAttribute("aria-label", "Step 1 detail");
+  });
+
+  test("a token's Step link retains the visitor's selection when another hop is revealed", () => {
+    vi.useFakeTimers(); vi.stubEnv("MODE", "production");
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    render(<ReviewPage />);
+    const adapter = window.__reviewAdapter;
+    act(() => {
+      adapter.start("Review access", "review");
+      adapter.trace({ kind: "delegate", text: "Token evidence", token: { kind: "jwt", header: { alg: "RS256" }, claims: { iss: "https://issuer.example", sub: "agent" }, signature: "hidden" } });
+      adapter.token("Done"); adapter.finish(true);
+    });
+    act(() => vi.advanceTimersByTime(7000));
+    fireEvent.click(screen.getByTestId("evtab-tokens"));
+    expect(screen.getByTestId("tokens-header")).toBeTruthy();
+    expect(screen.getByTestId("tokens-claims")).toBeTruthy();
+    fireEvent.click(within(screen.getByTestId("tokens-view")).getByRole("button", { name: /Step 1:/ }));
+    fireEvent.click(screen.getByTestId("evtab-sequence"));
+    expect(screen.getByTestId("step-detail")).toHaveAttribute("aria-label", "Step 1 detail");
+    act(() => adapter.trace({ kind: "result", from: "analyst", to: "main", text: "Late result" }));
+    act(() => vi.advanceTimersByTime(7000));
     expect(screen.getByTestId("step-detail")).toHaveAttribute("aria-label", "Step 1 detail");
   });
 

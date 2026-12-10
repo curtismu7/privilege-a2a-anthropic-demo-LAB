@@ -280,13 +280,16 @@ export function buildSteps({ captions, host, doc = document, win = window, scrip
         const target = step.target, before = step.before;
         step.before = async () => { await waitForPopout(target, host, s.frameTimeoutMs ?? 10000, 50); await before(); };
       } else step.target = targetFor(doc, s.target, host, win);
-      if (step.target) {
-        const target = step.target, before = step.before;
-        step.before = async () => {
-          const found = typeof target === 'function' ? target() : doc.querySelector(target);
-          // Only the targeted Settings section opens; all other tabs stay closed by default.
-          found?.closest('details.tab-settings')?.setAttribute('open', '');
-          if (before) await before();
+      if (!s.popout && !s.target?.open) {
+        const target = step.target;
+        const disclosure = typeof target === 'string' ? doc.querySelector(target)?.closest('details.tab-settings') : null;
+        // Prepare a Settings target, not step.before: frame waits and scene availability call this resolver first.
+        // A computed { selector, check } target resolves dynamically too. Keep the engine's ordinary string-target contract.
+        if (typeof target === 'function' || disclosure) step.target = () => {
+          const found = typeof target === 'string' ? doc.querySelector(target) : target();
+          const disclosure = found?.closest('details.tab-settings');
+          if (disclosure) disclosure.open = true;
+          return found;
         };
       }
       // A run's event listeners may enqueue its React commit just after the engine resolves.

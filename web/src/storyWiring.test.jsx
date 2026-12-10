@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { createHost, buildSteps, firstSentence, NOT_YET } from "./storyWiring.js";
+import { createStory } from "./story/engine.js";
 import ReviewPage from "./ReviewPage.jsx";
 import SequenceView from "./evidence/SequenceView.jsx";
 import StepDetailPanel from "./evidence/StepDetailPanel.jsx";
@@ -150,11 +151,35 @@ describe("buildSteps", () => {
     const panels = document.querySelectorAll("details");
     expect(panels[0].open).toBe(false);
     expect(panels[1].open).toBe(false);
-    await step.before();
+    // Target preparation, called by the engine before frame waiting, opens the control's disclosure.
+    step.target();
     expect(panels[0].open).toBe(true);
     expect(panels[1].open).toBe(false);
-    await step.before();
-    expect(document.querySelector("#aws-refuse").closest("details").open).toBe(true);
+    panels[0].open = false;
+    const computed = buildSteps({ captions, host, script: [{ key: "computed", type: "bubble", target: { selector: "#aws-refuse", check: "refusal" } }] })[0];
+    expect(computed.target()).toBeNull();
+    expect(panels[0].open).toBe(false);
+    document.body.insertAdjacentHTML("beforeend", '<div id="aws-app"><div data-testid="turn-answer-text">HTTP 401: refused</div><div id="aws-s-aws">stopped</div></div>');
+    expect(computed.target()).toBe(document.querySelector("#aws-refuse"));
+    expect(panels[0].open).toBe(true);
+    expect(panels[1].open).toBe(false);
+  });
+
+  test("Settings opens before a frame target is awaited and before scene availability is computed", async () => {
+    document.body.innerHTML = '<details class="tab-settings"><summary>Settings</summary><button id="aws-refuse">Refused call</button></details>';
+    const localHost = createHost({ mode: () => "real" });
+    const before = [];
+    captions.steps.setting = { title: { text: "Settings" }, text: { text: "Open the relevant Settings control before this frame." } };
+    const overlay = { cap() { before.push(document.querySelector("details").open); }, clear() {}, slide() {}, scrollSlide() {} };
+    const story = createStory({
+      steps: buildSteps({ captions, host: localHost, script: [{ key: "setting", type: "bubble", trigger: "frame", target: "#aws-refuse", scene: { key: "setting", label: "Setting" } }] }),
+      captions, host: localHost, overlay,
+      store: window.localStorage, timers: { setTimeout: (fn) => setTimeout(fn, 0), clearTimeout, now: Date.now },
+    });
+    await story.start();
+    expect(story.state()).toMatchObject({ status: "showing", key: "setting" });
+    expect(overlay.cap).toBeDefined(); expect(before).toEqual([true]);
+    story.destroy(); localHost.dispose();
   });
 
   test("every step of the script is built except the ones held back for the next slice", () => {

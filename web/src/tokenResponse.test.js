@@ -5,7 +5,8 @@ const jwt = { kind: "jwt", header: { alg: "RS256" }, claims: { iss: "https://iss
 
 describe("validated redacted token evidence", () => {
   it("maps a decoded token without its credential, and masks an opaque agent key", () => {
-    expect(tokenResponse(jwt).body.access_token).toEqual({ header: { alg: "RS256" }, claims: jwt.claims, signature: "[masked]" });
+    expect(tokenResponse(jwt).body.access_token).toEqual({ header: { alg: "RS256" }, payload: jwt.claims, signature: "[masked]" });
+    expect(tokenResponse(jwt).body.access_token).not.toHaveProperty("claims");
     expect(tokenResponse({ kind: "opaque", length: 42 }).body.access_token).toBe("<hidden>");
     expect(JSON.stringify(tokenResponse(jwt))).not.toContain("secret");
   });

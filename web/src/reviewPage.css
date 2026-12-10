@@ -31,7 +31,12 @@
 .tab-controls .aws__refuse-note { margin-left: 0; }
 @media (max-width:899px) { .review-app { padding-inline: var(--s-2); } .tab-controls .aws__flow, .tab-controls .bedrock__flow { flex-direction: column; gap: var(--s-2); } }
 /* On a short phone, the agent task takes priority over repeating the same four teaching steps already present on Details. */
-@media (max-width:899px) and (max-height:850px) { .review-app .console-journey { display: none; } }
+@media (max-width:899px) and (max-height:850px) {
+  .review-app .console-journey { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .review-app .console-journey li { display: block; padding: 2px 4px 2px 20px; }
+  .review-app .console-journey strong, .review-app .console-journey span { display: inline; font-size: 0.8125rem; line-height: 1.2; }
+  .review-app .console-journey strong::after { content: " · "; }
+}
 /* The kit sizes the agent column to its content, which leaves the greeting a 160px window above a tall dock. Lab-owned: give it a floor that still fits the window, so the type box and Send stay on screen. */
 @media (min-width: 900px) { .review-app .agentcol { min-height: min(40rem, calc(100dvh - 16rem)); } }
 .review-intro .who-line { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); max-width: none; }

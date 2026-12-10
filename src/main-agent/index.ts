@@ -466,6 +466,14 @@ app.post('/chat', async (req: Request, res: Response) => {
   let abortActiveModelStream: (() => void) | undefined;
   let completed = false;
   const rawSourceTexts: string[] = [];
+  let sentAnswerRound = false;
+  // One token event is one completed model-round answer, not a transport fragment.
+  // The UI concatenates event payloads exactly; only separate answers get a paragraph boundary.
+  const sendAnswerRound = (text: string) => {
+    if (!text) return;
+    sendSse(res, 'token', { text: `${sentAnswerRound ? '\n\n' : ''}${text}` });
+    sentAnswerRound = true;
+  };
   res.on('close', () => {
     if (!res.writableEnded) {
       abort.abort();
@@ -513,7 +521,7 @@ app.post('/chat', async (req: Request, res: Response) => {
           calls = [forced];
         } else {
         // Sent after the round, through the claim filter. Streaming raw text bypassed it.
-        if (roundText) sendSse(res, 'token', { text: stripUnsourcedScope(roundText, rawSourceTexts.join('\n')) });
+        sendAnswerRound(stripUnsourcedScope(roundText, rawSourceTexts.join('\n')));
         messages.push({ role: 'assistant', content: response.content });
 
         if (response.stop_reason === 'end_turn' || response.stop_reason === 'max_tokens') {
@@ -580,7 +588,7 @@ app.post('/chat', async (req: Request, res: Response) => {
       // A model-free run delegates once, whatever came back (an empty or failed answer must never loop or reach a model).
       if (heuristic && !delegatedAnswer) delegatedAnswer = 'The specialist returned nothing for this question.';
       if (delegatedAnswer) {
-        sendSse(res, 'token', { text: delegatedAnswer });
+        sendAnswerRound(delegatedAnswer);
         messages.push({ role: 'assistant', content: delegatedAnswer });
         completed = true;
         break;
@@ -600,7 +608,7 @@ app.post('/chat', async (req: Request, res: Response) => {
       abortActiveModelStream = undefined;
       // Buffered, not streamed: a scope claim can't be filtered after it has been sent.
       const finalText = finalResponse.content.map(block => (block.type === 'text' ? block.text : '')).join('');
-      sendSse(res, 'token', { text: stripUnsourcedScope(finalText, rawSourceTexts.join('\n')) });
+      sendAnswerRound(stripUnsourcedScope(finalText, rawSourceTexts.join('\n')));
       messages.push({ role: 'assistant', content: finalResponse.content });
       completed = true;
     }

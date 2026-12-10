@@ -1,7 +1,3 @@
-// SSE parts are text, not HTML. Keep streamed sections separate; the lab stylesheet preserves the reply's paragraphs and lists.
-export const appendStreamText = (current, chunk) => {
-  const next = String(chunk || "");
-  if (!current) return next;
-  if (!next) return String(current);
-  return `${current}\n\n${next}`;
-};
+// SSE parts are text, not HTML. An event boundary is not a paragraph boundary:
+// preserve the producer's text byte-for-byte, however a transport fragments it.
+export const appendStreamText = (current, chunk) => `${current == null ? "" : String(current)}${String(chunk || "")}`;
