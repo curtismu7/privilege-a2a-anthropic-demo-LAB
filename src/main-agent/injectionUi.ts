@@ -39,7 +39,7 @@ export const INJECTION_HTML = `<details class="inj" id="inj" aria-labelledby="in
 const SCRIPT_BODY = String.raw`(function(){
 var PAYLOAD=__PAYLOAD__;
 var $=function(id){return document.getElementById(id)};
-var info=null,tstate=null,alerted='',setupErr='',flipping=false,runs=0,active=0,deadline=0,countTimer=null,refreshTimer=null,infoSeq=0,toggleSeq=0,toggleRead=null,toggleReadMode='',fetchErr='';
+var info=null,tstate=null,alerted='',settled=false,setupErr='',flipping=false,runs=0,active=0,deadline=0,countTimer=null,refreshTimer=null,infoSeq=0,toggleSeq=0,toggleRead=null,toggleReadMode='',fetchErr='';
 function mode(){return window.__uiMode&&window.__uiMode()==='real'?'real':'mock'}
 function busy(){return runs>0||active>0||(typeof inflight!=='undefined'&&!!inflight)}
 function runReason(){if(!info)return 'Reading the setup…';if(mode()==='mock')return '';return info.scenario.realAvailable?'':'Real needs '+info.scenario.needs.join(', ')+' in this lab’s .env. Switch to Mock to see it simulated.'}
@@ -69,11 +69,12 @@ function render(){
   var e=$('inj-err'),le=tstate&&tstate.lastError,msg=fetchErr||(le?(le.during==='read'?'Reading the key failed: '+le.message:stop((le.during==='re-arm'?'Re-arm failed: ':'The last change failed ('+le.during+'): ')+le.message)+(w===null?' The key could not be read back, so its state is unknown.':' The state above is what the key reads now.')):'');
   e.hidden=!msg||!!tr;e.textContent=msg;
   tick();
-  /* Open it when it turns OFF or an error appears, once: after that the person's choice stands, and the closed line still says OFF. */
+  /* Open it when it turns OFF or an error appears after the page has settled, once: after that the person's choice stands. An alarm already
+     there on a first read (page load or a mode switch) leaves it closed so the first screen keeps Send in view (first-screen rule, 2026-12-09); the closed line names it. */
   var alarm=(sec.dataset.guardrail==='off'?'off':'')+($('inj-err').hidden?'':'err');
-  if(alarm&&alarm!==alerted)sec.open=true;
+  if(alarm&&alarm!==alerted&&settled)sec.open=true;
   alerted=alarm;
-  $('inj-sum').textContent=sec.dataset.guardrail==='off'?'▲ Guardrail OFF':alarm?'▲ Error':'';
+  $('inj-sum').textContent=sec.dataset.guardrail==='off'?'▲ Guardrail OFF':(alarm||setupErr)?'▲ Error':'';
 }
 function tick(){
   clearTimeout(countTimer);countTimer=null;var c=$('inj-count');
@@ -117,7 +118,7 @@ function refreshToggle(keepErr){
 function flipReset(){/* A flip's follow-up read must start after the write, never join a pre-write ref. */++toggleSeq;toggleRead=null;toggleReadMode=''}
 function loadInfo(){
   var seq=++infoSeq;
-  return fetch('/api/injection',{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(function(j){if(seq!==infoSeq)return;info=j;fetchErr='';setupErr='';render();return refreshToggle()}).catch(function(err){if(seq!==infoSeq)return;info=null;setupErr='The injection demo could not read its setup: '+err.message;render();$('inj').open=true});
+  return fetch('/api/injection',{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(function(j){if(seq!==infoSeq)return;info=j;fetchErr='';setupErr='';render();return refreshToggle()}).catch(function(err){if(seq!==infoSeq)return;info=null;setupErr='The injection demo could not read its setup: '+err.message;render()}).then(function(){settled=true},function(){settled=true});
 }
 function flip(){
   if(flipping||busy()||toggleReason()||!info)return;
@@ -181,7 +182,9 @@ $('inj-toggle-btn').addEventListener('click',flip);
 /* Any run on this tab (a chat question, this demo, a toggle flip) holds the two Run buttons until it ends. */
 window.addEventListener('paad:run-start',function(){active++;render()});
 window.addEventListener('paad:run-end',function(){active=Math.max(0,active-1);render()});
-window.addEventListener('paad:mode',function(){/* Invalidate the old mode now, not only when its replacement read starts. */flipReset();tstate=null;fetchErr='';loadInfo()});
+window.addEventListener('paad:mode',function(){/* Invalidate the old mode now, not only when its replacement read starts. A new mode is a first read too: its alarm is named, not opened. */flipReset();tstate=null;fetchErr='';settled=false;loadInfo()});
+/* Reset returns to the first screen: the panel closes, and its closed line still names OFF or an error. */
+window.addEventListener('paad:reset',function(){$('inj').open=false});
 loadInfo();
 })();`;
 
