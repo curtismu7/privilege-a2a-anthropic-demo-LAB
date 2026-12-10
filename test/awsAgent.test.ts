@@ -38,6 +38,9 @@ test('a run against the simulated AWS agent reads the card, sends the message an
     assert.equal(events[1]?.toLabel, 'AWS agent (simulated stand-in)');
     assert.equal(events[2]?.from, AWS_AGENT);
     assert.equal(events[2]?.wire?.status, 200);
+    // Nothing in this run went through a gateway, so no event may say or imply it did.
+    assert.equal(events[1]?.text, `main → ${AWS_AGENT} (local stand-in)`);
+    assert.deepEqual(events.map((event) => event.via), [undefined, undefined, undefined]);
   });
 });
 

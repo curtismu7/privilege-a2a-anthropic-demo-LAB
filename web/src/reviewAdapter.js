@@ -1,3 +1,5 @@
+import { throughGateway } from "./gatewayHops.js";
+
 let INJECTION_PAYLOAD = "";
 export const setInjectionPayload = (text) => { INJECTION_PAYLOAD = text; };
 
@@ -58,7 +60,9 @@ export class ReviewStore {
     if (copy.kind === "error" && !copy.request && copy.from === "mcp" && a.sentMcp) copy.request = `${a.sentMcp.text || "MCP tool call"}\n${a.sentMcp.detail || ""}`;
     else if (copy.kind === "error" && !copy.request && a.sent) { copy.request = a.sent.request; copy.token = copy.token || a.sent.token; }
     if (!a.hops.length) this.run = { key: a.id, hops: [] };
-    const h = traceHop(copy, a.hops.length + 1, source); a.hops.push(h); this.run = { key: a.id, hops: [...a.hops] }; this.notify(); return h;
+    const steps = throughGateway(traceHop(copy, 0, source), copy, a.route || (a.route = {}), "gateway");
+    for (const step of steps) a.hops.push({ ...step, n: a.hops.length + 1 });
+    const h = a.hops.at(-1); this.run = { key: a.id, hops: [...a.hops] }; this.notify(); return h;
   }
   token(payload) { const a = this.validate(); if (!a) return; const text = typeof payload === "string" ? payload : payload?.text || ""; a.answer = (a.answer || "") + text; this.answer = a.answer; this.notify(); }
   question(text) { const a = this.validate(); if (!a) return null; a.question = true; a.priorRun = { key: this.run.key, hops: [...this.run.hops.filter((h) => !a.hops.includes(h)), ...a.hops] }; a.answer = text; this.answer = text; this.notify(); return a; }

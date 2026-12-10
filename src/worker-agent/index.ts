@@ -8,7 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 import { analystCard } from '../agent-card.js';
-import { describeMode, workerAgentConfig } from '../config.js';
+import { describeMode, gatewayRoute, workerAgentConfig } from '../config.js';
 import { heuristicArgs, parseMetadata, parseMode, parseUserName, pickTool } from '../profile.js';
 import { VERTICALS, resolveVertical } from '../mcp-server/verticals.js';
 import { AIRLINE } from '../vendor/cast.js';
@@ -65,7 +65,9 @@ const TOOL_ACTIONS: Record<string, string> = {
 };
 
 function emitTrace(contextId: string, kind: string, text: string, detail = '', from?: string, to?: string, tokens?: { input: number; output: number }): void {
-  traceEmitter.emit('event', { contextId, kind, text, detail, from, to, tokens, at: new Date().toISOString() });
+  // A tool leg says when it went through the AI Gateway, so the page draws the gateway only where it was.
+  const via = (from === 'mcp' || to === 'mcp') && gatewayRoute(config.mcpUrl) ? { via: 'gateway' } : {};
+  traceEmitter.emit('event', { contextId, kind, text, detail, from, to, tokens, ...via, at: new Date().toISOString() });
 }
 
 function textFromMcp(result: unknown): string {

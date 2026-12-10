@@ -3,7 +3,7 @@ import { DEFAULT_GRAPHS, graphFor } from "./consoleGraph.js";
 
 describe("the default diagram of each tab (no blank diagram before the first run)", () => {
   test("each tab draws its own actors and the path between them, laid out in one row", () => {
-    expect(graphFor("review").nodes.map((n) => n.label)).toEqual(["Concierge", "Analyst", "MCP"]);
+    expect(graphFor("review").nodes.map((n) => n.label)).toEqual(["Concierge", "AI Gateway", "Analyst", "MCP"]);
     expect(graphFor("aws").nodes.map((n) => n.label)).toEqual(["Custodian", "Main agent", "AI Gateway", "AWS agent"]);
     expect(graphFor("bedrock").nodes.map((n) => n.label)).toEqual(["Main agent", "AI Gateway", "AWS STS", "Bedrock guardrail", "Bedrock model"]);
     for (const tab of Object.keys(DEFAULT_GRAPHS)) {
@@ -25,7 +25,7 @@ describe("the default diagram of each tab (no blank diagram before the first run
     const g = graphFor("review", [
       { n: 1, from: "main", to: "analyst", verdict: "ok" }, { n: 2, from: "analyst", to: "main", verdict: "ok" },
       { n: 3, from: "analyst", to: "gateway", verdict: "ok" }, { n: 4, from: "main", to: "main", verdict: "ok" }, { n: 5, from: "main", to: "model", verdict: "skip" },
-    ]);
+    ], false, { a2a: false, mcp: false });
     const pairs = g.edges.map((e) => `${e.source}>${e.target}`);
     expect(pairs).toEqual(["main>analyst", "analyst>mcp", "analyst>main", "analyst>gateway"]);
     expect(g.nodes.map((n) => n.id)).toEqual(["main", "analyst", "mcp", "gateway"]);   // a self note and a skipped hop add nothing

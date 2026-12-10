@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 
 import { geminiClient } from './gemini.js';
+import { isLoopbackName } from './originGuard.js';
 import { GROQ_DIRECT_URL, groqClient } from './groq.js';
 import { llamacppClient } from './llamacpp.js';
 import type { PfTokenSettings } from './main-agent/pfToken.js';
@@ -49,6 +50,15 @@ const providerBaseUrl = (agent: AgentName): string => {
   if (usesGoogle(agent)) return geminiBaseUrl();
   if (usesLlamacpp(agent)) return value('LLAMACPP_BASE_URL');
   return anthropicBaseUrl();
+};
+/** Whether a call to `url` goes through the AI Gateway: a gateway route is https and off this machine; the lab's own services are plain http. */
+export const gatewayRoute = (url: string): boolean => {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return protocol === 'https:' && !isLoopbackName(hostname.replace(/^\[|\]$/g, ''));
+  } catch {
+    return false;
+  }
 };
 export const viaGateway = (agent: AgentName): boolean => Boolean(providerBaseUrl(agent));
 

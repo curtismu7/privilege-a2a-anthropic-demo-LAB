@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { gatewayRoute } from '../config.js';
 import { MAIN, maskKey, pretty, type CardSummary, type ChainEvent, type WireFacts } from './chain.js';
 import { parseChallenge, type Challenge } from './challenge.js';
 import { AWS_CARD_REFS, AWS_DELEGATE_REFS, ERROR_REFS, METADATA_REFS, REFUSED_REFS } from './reelRefs.js';
@@ -167,6 +168,7 @@ export async function runAwsAgent(options: AwsAgentOptions): Promise<string> {
     to: AWS_AGENT,
     toLabel: options.simulated ? 'AWS agent (simulated stand-in)' : 'AWS agent (AgentCore, through Privilege)',
     ...(credential ? { credential } : {}),
+    ...(!options.simulated && gatewayRoute(url) ? { via: 'gateway' as const } : {}),
   };
   const auth: Record<string, string> = bearer ? { Authorization: `Bearer ${bearer}` } : {};
   // The same credential goes on the card read and on the message, so one decoded view serves both. Never the raw token.
@@ -280,7 +282,7 @@ export async function runAwsAgent(options: AwsAgentOptions): Promise<string> {
   };
   const sent = JSON.stringify(payload);
   emit({
-    ...route, kind: 'delegate', text: `main → ${AWS_AGENT} through Privilege${options.refusalDemo ? ' (deliberately invalid credential)' : ''}`, detail: message,
+    ...route, kind: 'delegate', text: `main → ${AWS_AGENT} ${options.simulated ? '(local stand-in)' : 'through Privilege'}${options.refusalDemo ? ' (deliberately invalid credential)' : ''}`, detail: message,
     request: `POST ${shownUrl}\nContent-Type: application/json${shownAuth}\n\n${JSON.stringify(payload, null, 2)}`, wire: { rpcId, messageId },
     ...tokenView, refs: [...AWS_DELEGATE_REFS],
   });

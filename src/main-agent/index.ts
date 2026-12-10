@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import Anthropic from '@anthropic-ai/sdk';
 
-import { describeMode, mainAgentConfig, viaGateway } from '../config.js';
+import { describeMode, gatewayRoute, mainAgentConfig, viaGateway } from '../config.js';
 import { healthDocument, realAvailable } from '../health.js';
 import { parseProfile, parseUserName, withLabels, type Profile } from '../profile.js';
 import { delegateAnyway, MAIN_TOOL_CHOICE, systemPromptFor } from './prompts.js';
@@ -92,6 +92,8 @@ app.get('/api/shelf', (_req: Request, res: Response) => {
   res.set('Cache-Control', 'no-store');
   res.json(shelfInfo());
 });
+// The delegate leg says when it goes through the AI Gateway (the MCP leg says it in the worker, which owns that route).
+const a2aVia = gatewayRoute(config.workerA2aUrl) ? { via: 'gateway' } : {};
 app.get('/status', (_req: Request, res: Response) => {
   // In Mock no model is called and nothing leaves this machine, whatever is configured (criterion 17), so the status strip and the AWS tab, which
   // read this, must not say live or name a model. The page reads it again after every mode switch (paad:mode). Real is unchanged.
@@ -99,6 +101,7 @@ app.get('/status', (_req: Request, res: Response) => {
   res.json({
     mode: mock ? 'Mock: no model call' : describeMode('MAIN_AGENT'),
     viaGateway: !mock && viaGateway('MAIN_AGENT'),
+    a2aViaGateway: !mock && gatewayRoute(config.workerA2aUrl),
     mainModel: mock ? 'simulated' : config.model,
     worker: config.workerA2aUrl,
     bearerOnA2A: !mock && Boolean(config.bearer),
@@ -556,12 +559,12 @@ app.post('/chat', async (req: Request, res: Response) => {
             params: { message: { role: 'user', messageId: '<message id>', parts: [{ kind: 'text', text: question }] } },
           })),
         ].join('\n');
-        sendSse(res, 'trace', { ...withLabels({ from: MAIN, to: 'analyst' }, profile), kind: 'delegate', text: 'concierge → analyst_agent', detail: question, request, refs: [...(KIND_REFS.delegate ?? [])], ...(config.bearer ? { credential: maskKey(config.bearer), token: maskTokenView(describeToken(config.bearer)) } : {}), at: at() });
+        sendSse(res, 'trace', { ...withLabels({ from: MAIN, to: 'analyst' }, profile), ...a2aVia, kind: 'delegate', text: 'concierge → analyst_agent', detail: question, request, refs: [...(KIND_REFS.delegate ?? [])], ...(config.bearer ? { credential: maskKey(config.bearer), token: maskTokenView(describeToken(config.bearer)) } : {}), at: at() });
         const hopStartedAt = Date.now();
         try {
           const { text: answer, toolOutputs } = await worker.sendQuestion(question, traceId, profile ? { vertical: profile.vertical, tools: profile.tools, ...(heuristic ? { mode: 'heuristics', userName: parseUserName(body) } : {}) } : undefined);
           const response = `HTTP 200\n\n${pretty(JSON.stringify({ jsonrpc: '2.0', id: '<request id>', result: { kind: 'message', role: 'agent', parts: [{ kind: 'text', text: answer }] } })).slice(0, 4000)}`;
-          sendSse(res, 'trace', { ...withLabels({ from: 'analyst', to: MAIN }, profile), kind: 'result', text: 'analyst_agent returned', detail: answer, elapsedMs: Date.now() - hopStartedAt, response, at: at() });
+          sendSse(res, 'trace', { ...withLabels({ from: 'analyst', to: MAIN }, profile), ...a2aVia, kind: 'result', text: 'analyst_agent returned', detail: answer, elapsedMs: Date.now() - hopStartedAt, response, at: at() });
           results.push({ type: 'tool_result', tool_use_id: call.id, content: answer });
           // Scope words are checked against the raw tool output, not the analyst's own text.
           // Heuristics: the answer IS the tool's own text, so nothing in it can be unsourced.
@@ -569,7 +572,7 @@ app.post('/chat', async (req: Request, res: Response) => {
           rawSourceTexts.push(...toolOutputs);
         } catch (error) {
           const detail = messageError(error);
-          sendSse(res, 'trace', { ...withLabels({ from: MAIN, to: 'analyst' }, profile), kind: 'error', text: 'A2A delegation failed', detail, ...(httpStatusOf(error) !== undefined ? { wire: { status: httpStatusOf(error) } } : {}), at: at() });
+          sendSse(res, 'trace', { ...withLabels({ from: MAIN, to: 'analyst' }, profile), ...a2aVia, kind: 'error', text: 'A2A delegation failed', detail, ...(httpStatusOf(error) !== undefined ? { wire: { status: httpStatusOf(error) } } : {}), at: at() });
           results.push({ type: 'tool_result', tool_use_id: call.id, content: detail, is_error: true });
         }
       }
