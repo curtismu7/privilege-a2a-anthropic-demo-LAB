@@ -388,9 +388,18 @@ describe("one run at a time", () => {
 });
 
 describe("the closed panel: never hides what matters, never fights the person", () => {
-  test("OFF opens it once and is named on the closed line; closing it sticks through later renders", async () => {
+  test("OFF already there on first load leaves it closed (Send stays on the first screen) and is named on the closed line", async () => {
     load({ routes: { info: () => json(200, info({ st: state({ enabled: false }) })), toggleGet: () => json(200, { ok: true, state: state({ enabled: false }) }) } });
     await settle();
+    expect($("inj").open).toBe(false);
+    expect($("inj-sum").textContent).toBe("▲ Guardrail OFF");
+  });
+
+  test("OFF that appears after the page settled opens it once; closing it sticks through later renders", async () => {
+    load({ routes: { info: () => json(200, info()), toggleGet: () => json(200, { ok: true, state: state() }), togglePost: () => json(200, { ok: true, state: state({ enabled: false, rearmInMs: 120000 }) }) } });
+    await settle();
+    expect($("inj").open).toBe(false);
+    $("inj-toggle-btn").click(); await settle();
     expect($("inj").open).toBe(true);
     $("inj").open = false;
     win.dispatchEvent(new win.CustomEvent("paad:run-start")); win.dispatchEvent(new win.CustomEvent("paad:run-end", { detail: { ok: true } })); await settle();
@@ -405,13 +414,48 @@ describe("the closed panel: never hides what matters, never fights the person", 
     expect($("inj-sum").textContent).toBe("");
   });
 
-  test("a setup that cannot be read opens it, so the reason is on screen", async () => {
+  test("a setup that cannot be read leaves it closed, names the error on the closed line and keeps the reason inside", async () => {
     load({ routes: { info: () => json(500, {}), toggleGet: () => json(500, {}) } });
     await settle();
-    expect($("inj").open).toBe(true);
+    expect($("inj").open).toBe(false);
+    expect($("inj-sum").textContent).toBe("▲ Error");
     expect($("inj-mode").textContent).toMatch(/could not read its setup/);
   });
+
+  test("a key read that fails on first load leaves it closed and says Error on the closed line", async () => {
+    load({ mode: "real", routes: { info: () => json(200, info({ mode: "real" })), toggleGet: () => json(424, { ok: false, error: "self-signed certificate in certificate chain", state: state({ simulated: false, enabled: null }) }) } });
+    await settle();
+    expect($("inj").open).toBe(false);
+    expect($("inj-sum").textContent).toBe("▲ Error");
+    expect($("inj-err").textContent).toMatch(/self-signed certificate/);
+  });
+
+  test("an alarm in the first read after a mode switch is named, not opened; a later one still opens it", async () => {
+    let fail = false;
+    load({ routes: { info: () => json(200, info()), toggleGet: () => (fail ? json(424, { ok: false, error: "self-signed certificate in certificate chain", state: state({ enabled: null }) }) : json(200, { ok: true, state: state() })),
+      togglePost: () => json(200, { ok: true, state: state({ enabled: false, rearmInMs: 120000 }) }) } });
+    await settle();
+    fail = true;
+    win.dispatchEvent(new win.CustomEvent("paad:mode", { detail: { mode: "mock" } })); await settle();
+    expect($("inj").open).toBe(false);
+    expect($("inj-sum").textContent).toBe("▲ Error");
+    fail = false;
+    win.dispatchEvent(new win.CustomEvent("paad:mode", { detail: { mode: "mock" } })); await settle();
+    $("inj-toggle-btn").click(); await settle();
+    expect($("inj").open).toBe(true);
+  });
+
+  test("Reset closes it and the closed line still names the alarm", async () => {
+    load({ routes: { info: () => json(200, info()), toggleGet: () => json(200, { ok: true, state: state() }), togglePost: () => json(200, { ok: true, state: state({ enabled: false, rearmInMs: 120000 }) }) } });
+    await settle();
+    $("inj-toggle-btn").click(); await settle();
+    expect($("inj").open).toBe(true);
+    win.dispatchEvent(new win.CustomEvent("paad:reset")); await settle();
+    expect($("inj").open).toBe(false);
+    expect($("inj-sum").textContent).toBe("▲ Guardrail OFF");
+  });
 });
+
 
 describe("Real: a failed read of the guarded key never shows a stale or simulated state", () => {
   test("the lab-proxy's HTML 502 page: state unknown, a plain error, no JSON parse text", async () => {
