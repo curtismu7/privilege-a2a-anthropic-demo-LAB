@@ -65,12 +65,15 @@ describe("tab 2", () => {
     expect(arrows(play2([{ kind: "metadata", from: "main", to: "aws-agent", text: "Sign-in metadata not read", via }]))).toEqual([]);
     expect(arrows(play2([{ kind: "card", from: "main", to: "aws-agent", text: "card", wire: { status: 200 }, via }]))).toEqual(["main>Gateway", "Gateway>AWS agent"]);
   });
+  test("a card read with no answer claims only the attempt", () => {
+    expect(arrows(play2([{ kind: "card", from: "main", to: "aws-agent", text: "No readable Agent Card", detail: "connect ETIMEDOUT", via }]))).toEqual(["main>Gateway"]);
+  });
   test("a simulated run draws no gateway, before or after", () => {
     expect(arrows(play2(awsRun({ simulated: true })))).toEqual(["main>AWS agent", "AWS agent>main"]);
     const g = graphFor("aws", [], false, { aws: false });
     expect(g.edges.map((e) => `${e.source}>${e.target}`)).toEqual(["custodian>main", "main>AWS agent"]);
     expect(g.nodes.map((n) => n.id)).toEqual(["custodian", "main", "AWS agent", "Gateway"]);
-    expect(g.nodes.at(-1).sub).toBe("Not in this simulated run");
+    expect(g.nodes.at(-1).sub).toBe("Not in this run's path");
   });
 });
 
@@ -80,5 +83,29 @@ describe("the default diagram", () => {
     expect(pairs(graphFor("review"))).toEqual(["main>gateway", "gateway>analyst", "analyst>gateway", "gateway>mcp"]);
     expect(pairs(graphFor("review", [], false, { a2a: true, mcp: false }))).toEqual(["main>gateway", "gateway>analyst", "analyst>mcp"]);
     expect(graphFor("review", [], false, { a2a: false, mcp: false }).nodes.map((n) => n.id)).toEqual(["main", "analyst", "mcp"]);
+  });
+});
+
+describe("a run corrects the diagram it started from", () => {
+  const pairs = (g) => g.edges.map((e) => `${e.source}>${e.target}`);
+  const real = { a2a: true, mcp: false, aws: false };   // what Real knows before a run
+  test("a tool leg that turns out to go through the gateway drops the direct arrow", () => {
+    const hops = play(run({ kind: "mcp-result", from: "mcp", to: "analyst", text: "returned", detail: "{}", via }));
+    const drawn = pairs(graphFor("review", hops, false, real));
+    expect(drawn).not.toContain("analyst>mcp");
+    expect(drawn).not.toContain("mcp>analyst");
+    expect(drawn).toContain("gateway>mcp");
+  });
+  test("legs that turn out to be direct drop the gateway", () => {
+    const events = run({ kind: "mcp-result", from: "mcp", to: "analyst", text: "returned", detail: "{}" }).map(({ via: _v, ...e }) => e);
+    const g = graphFor("review", play(events), false, { a2a: true, mcp: true });
+    expect(g.nodes.map((n) => n.id)).toEqual(["main", "analyst", "mcp"]);
+    expect(pairs(g).some((p) => p.includes("gateway"))).toBe(false);
+  });
+  test("tab 2 follows the run too, in both directions", () => {
+    const s = new TabRunStore("aws"); s.start("q"); s.trace({ kind: "delegate", from: "main", to: "aws-agent", text: "d" });
+    expect(pairs(graphFor("aws", s.run.hops, false, { aws: true }))).toEqual(["custodian>main", "main>AWS agent"]);
+    const t = new TabRunStore("aws"); t.start("q"); t.trace({ kind: "delegate", from: "main", to: "aws-agent", text: "d", via });
+    expect(pairs(graphFor("aws", t.run.hops, false, { aws: false }))).toEqual(["custodian>main", "main>Gateway", "Gateway>AWS agent"]);
   });
 });

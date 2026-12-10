@@ -37,6 +37,7 @@ export function throughGateway(h, t, state, gateway) {
   }
   // A one-event request and answer (an Agent Card or metadata read). One that was never sent is a note; one that failed stops at the gateway.
   if (t.kind === "metadata" && !t.wire && !t.response) return [...out, { ...h, to: h.from }];
-  if (Number(t.wire?.status) >= 400) return [...out, { ...h, to: gateway }];
+  const answered = t.wire?.status ? Number(t.wire.status) < 400 : Boolean(t.response || t.card);
+  if (!answered) return [...out, { ...h, to: gateway }];
   return [...out, { ...h, to: gateway }, forward(gateway, h.to, h)];
 }

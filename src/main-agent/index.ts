@@ -107,7 +107,7 @@ app.get('/status', (_req: Request, res: Response) => {
     bearerOnA2A: !mock && Boolean(config.bearer),
     chain: config.chainA2aUrl || null,
     // The Custodian to AWS agent tab: whether the AWS agent is the local stand-in, and who the key is registered to (display only).
-    awsAgent: { simulated: mock || config.awsAgentSimulated, custodian: config.awsAgentCustodian },
+    awsAgent: { simulated: mock || config.awsAgentSimulated, custodian: config.awsAgentCustodian, viaGateway: !mock && !config.awsAgentSimulated && gatewayRoute(config.awsAgentA2aUrl) },
   });
 });
 

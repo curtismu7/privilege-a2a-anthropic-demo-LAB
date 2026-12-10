@@ -194,7 +194,7 @@ export async function runAwsAgent(options: AwsAgentOptions): Promise<string> {
   const readMetadata = async (challenge: Challenge): Promise<void> => {
     const address = challenge.params.resource_metadata;
     if (!address) return;
-    const metaRoute = { from: MAIN, to: AWS_AGENT, ...(route.toLabel ? { toLabel: route.toLabel } : {}) };
+    const metaRoute = { from: MAIN, to: AWS_AGENT, ...(route.toLabel ? { toLabel: route.toLabel } : {}), ...(route.via ? { via: route.via } : {}) };
     const shownAddress = maskAccountIds(address);
     const skipped = (why: string): void => emit({ ...metaRoute, kind: 'metadata', text: 'Sign-in metadata not read', detail: why, request: `GET ${shownAddress}`, refs: [...METADATA_REFS] });
     let target: URL;
@@ -322,7 +322,7 @@ export async function runAwsAgent(options: AwsAgentOptions): Promise<string> {
   if (!answer) fail(state ? `The AWS agent's task is ${state} and returned no text` : 'The AWS agent replied with no text', { status, rpcId }, raw);
 
   emit({
-    kind: 'result', from: AWS_AGENT, to: MAIN, text: `${AWS_AGENT} returned`, detail: answer,
+    kind: 'result', from: AWS_AGENT, to: MAIN, ...(route.via ? { via: route.via } : {}), text: `${AWS_AGENT} returned`, detail: answer,
     elapsedMs: Date.now() - started, response: clip(pretty(raw)),
     wire: { status, rpcId, kind: text(result.kind), role: text(record(record(result.status).message).role) },
   });
