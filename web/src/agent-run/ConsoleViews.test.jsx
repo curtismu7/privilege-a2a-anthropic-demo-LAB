@@ -1704,12 +1704,11 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(60 * viewport.zoom + viewport.y).toBeLessThanOrEqual(200);
   });
 
-  test("a canvas dragged taller draws the supplied graph larger; without that it stays at 1:1", async () => {
-    expect((await suppliedFit(suppliedCanvas(540))).zoom).toBe(1);
+  test("a canvas dragged taller never draws the boxes past their own size", async () => {
     const tall = suppliedCanvas(540);
     tall.dataset.maxZoom = "2";
     const viewport = await suppliedFit(tall);
-    expect(viewport.zoom).toBe(2);
+    expect(viewport.zoom).toBe(1);
     expect(-90 * viewport.zoom + viewport.y).toBeGreaterThanOrEqual(0);
     expect(60 * viewport.zoom + viewport.y).toBeLessThanOrEqual(540);
   });

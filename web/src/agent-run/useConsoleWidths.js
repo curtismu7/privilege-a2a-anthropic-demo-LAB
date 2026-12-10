@@ -263,9 +263,7 @@ export function useDiagramHeight(labId) {
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   };
-  // Dragged past the default, the graph grows with the canvas, up to 2x.
-  const maxZoom = Math.min(2, Math.max(1, height / initial));
-  return { height, maxZoom, onKeyDown, onPointerDown };
+  return { height, onKeyDown, onPointerDown };
 }
 
 // The room between the top of the Console grid and the bottom of the page (44px: the padding below the grid).
