@@ -27,7 +27,8 @@ export const LAB_PRODUCT = 'privilege-a2a-lab';
 const str = (v: unknown, max = 200): string => (typeof v === 'string' ? v.replace(/[\r\n]+/g, ' ').slice(0, max) : '');
 const statusOf = (e: TraceLike): number | null => (typeof e.wire?.status === 'number' ? e.wire.status : null);
 /** A tool reply the gateway's content check blocked: the measured wording is code content_blocked, "response blocked by security policy". Words like denied or forbidden are ordinary errors, not a block. */
-const isBlockedReply = (e: TraceLike): boolean => e.kind === 'error' && e.from === 'mcp' && /content_blocked|blocked by security policy/i.test(str(e.detail, 1000));
+export const isBlockedText = (text: string): boolean => /content_blocked|blocked by security policy/i.test(text);
+const isBlockedReply = (e: TraceLike): boolean => e.kind === 'error' && e.from === 'mcp' && isBlockedText(str(e.detail, 1000));
 const toolName = (e: TraceLike): string => {
   // The worker keeps its title readable and records the actual method on the first detail line.
   // Legacy/story traces still carry it in text, so retain that fallback for older producers.
