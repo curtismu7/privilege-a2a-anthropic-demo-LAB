@@ -132,7 +132,6 @@ export default function TabPage({ tab }) {
   const consoleText = (s) => `${s.label}: ${s.q}`;
   const scenarioText = (text) => scenarios.find((s) => s.q === text || consoleText(s) === text);
   const usedScenarios = useRef(new Set());
-  const sentAt = useRef(0);
   const send = (given) => {
     const text = (typeof given === "string" ? given : store.draft).trim();
     if (!text || store.busy) return;
@@ -161,9 +160,6 @@ export default function TabPage({ tab }) {
     if (input) { store.setDraft(""); input.value = text; form.requestSubmit(); }
   };
   const pick = (text) => store.setDraft(text);
-  // A Console preset fills the box, then asks once. The run's own start event lands a moment later, so a second press in that gap is ignored.
-  const justSent = () => Date.now() - sentAt.current < 800;
-  const ask = (text) => { if (justSent()) return; sentAt.current = Date.now(); send(text); };
   const liveHops = store.active?.hops.length ? store.active.hops : store.run.hops;
   const live = useRevealedHops({ hops: liveHops, runKey: store.run.key });
   finishReveal.current = () => { if (!live.done && live.shown.length) live.skip(); };
@@ -212,7 +208,7 @@ export default function TabPage({ tab }) {
   const run = { hops: liveHops, shown: live.shown, live, selected, onSelect: (n) => { authoredSelection.current = n; setSelected(n); }, runKey: store.run.key, JsonView: Json, mode: tab === "bedrock" ? "mock" : store.mode, decision: decisionDenied ? "DENY" : undefined };
   return <div ref={root} id={`${tab}-app`} className={`review-app ${tab}-app`} data-mode={store.mode} data-testid={`${tab}-app`} hidden={document.getElementById(`panel-${tab}`)?.hidden}>
     <LabConsole tab={tab} labId={labId} intro={{ title: c.title, ...c.console }} prompts={consolePrompts} usedPrompts={usedPrompts} busy={store.busy}
-      onFill={(text) => { if (!justSent()) pick(text); }} onAsk={ask} shellBar={{}} agent={agent} run={run} graph={graphFor(tab, liveHops, narrow)} header={header}
+      shellBar={{}} agent={agent} run={run} graph={graphFor(tab, liveHops, narrow)} header={header}
       layoutProps={{ labId, onStartOver: reset, evidence }} />
   </div>;
 }

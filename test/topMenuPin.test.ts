@@ -29,7 +29,7 @@ function pinProblems(dir: string): string[] {
 test('the vendored top-menu directory is whole and every pinned file matches its sha256 pin', () => {
   const files = readdirSync(vendored).sort();
   // TopMenu.jsx imports ReleaseNotes.jsx: a re-vendor copies every file of shared/top-menu/, not just the two pinned ones.
-  assert.deepEqual(files, ['README.md', 'ReleaseNotes.jsx', 'ShellBar.jsx', 'TopMenu.jsx', 'page-scroll-cursor.svg', 'pageScroll.js', 'pageScroll.test.jsx', 'ping-identity.svg', 'top-menu.css', 'top-menu.sha256']);
+  assert.deepEqual(files, ['README.md', 'ReleaseNotes.jsx', 'ShellBar.jsx', 'TopMenu.jsx', 'page-scroll-cursor.svg', 'pageScroll.js', 'pageScroll.test.jsx', 'ping-identity.svg', 'top-menu.css', 'top-menu.sha256', 'topMenuResetContract.test.jsx']);
   assert.deepEqual(pinProblems(vendored), []);
 });
 
