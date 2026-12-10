@@ -71,7 +71,7 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
   const latest = seenSteps.at(-1);
   const currentStep = latest ? steps.findIndex((hop) => hop.n === latest.n) : -1;
   const tone = toneOf(latest);
-  const positions = useMemo(() => positionsForFlow(cast, narrow), [cast, narrow]);
+  const positions = useMemo(() => positionsForFlow(cast, narrow, steps), [cast, narrow]); // eslint-disable-line react-hooks/exhaustive-deps -- cast changes when an actor joins
   // The names are part of the key: the next run can have the same actors and be Mock where this one was Real, or the other way round.
   const names = cast.map((id) => actorLabel(id, ranReal(hops, id))).join("\0");
   const initialNodes = useMemo(() => cast.map((id) => ({

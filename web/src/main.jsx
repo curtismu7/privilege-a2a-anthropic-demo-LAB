@@ -7,6 +7,7 @@ import "./story/story.css";
 import "./chat-agent/ping-spinner.css";
 import "./agent-run/agent-run.css";
 import "./agent-run/consumer.css";
+import "./actors.js";
 import Shell from "./Shell.jsx";
 import RunObs from "./RunObs.jsx";
 import ReviewPage from "./ReviewPage.jsx";
