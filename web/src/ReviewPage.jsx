@@ -16,10 +16,10 @@ const CONSOLE_INTRO = {
   title: "A2A with remote agents",
   summary: "A concierge agent hands your question to a remote analyst over A2A, and Privilege checks each hop. Mock is simulated offline, with no model call.",
   steps: [
-    { label: "You ask", text: "Pick a preset or type a question about who has access to what at PingAir Airlines." },
-    { label: "The concierge hands it on", text: "It sends the data question to the remote analyst agent over A2A." },
-    { label: "Privilege checks each hop", text: "The AI Gateway, the MCP tool and the model call each get a decision; a refusal stops the run." },
-    { label: "You inspect the run", text: "Activity and tokens show what each hop did; Show details adds the five evidence views." },
+    { label: "You ask", text: "Pick a preset, or ask who has access to what." },
+    { label: "The concierge hands it on", text: "Data questions go to the analyst over A2A." },
+    { label: "Privilege checks each hop", text: "Each call gets a decision; a refusal stops it." },
+    { label: "You inspect the run", text: "Show details adds the five evidence views." },
   ],
   apis: [
     { term: "A2A message/send", description: "The concierge's JSON-RPC call to the remote analyst agent.", example: "POST https://analyst.agents.example/a2a" },
