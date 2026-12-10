@@ -65,6 +65,11 @@ describe("tab 2", () => {
     expect(arrows(play2([{ kind: "metadata", from: "main", to: "aws-agent", text: "Sign-in metadata not read", via }]))).toEqual([]);
     expect(arrows(play2([{ kind: "card", from: "main", to: "aws-agent", text: "card", wire: { status: 200 }, via }]))).toEqual(["main>Gateway", "Gateway>AWS agent"]);
   });
+  test("sign-in metadata comes from the gateway's own host: it is never drawn on to the AWS agent", () => {
+    const hops = play2([{ kind: "delegate", from: "main", to: "aws-agent", text: "d", via }, { kind: "error", from: "main", to: "aws-agent", text: "refused", wire: { status: 401 }, via },
+      { kind: "metadata", from: "main", to: "aws-agent", text: "main reads the sign-in metadata", wire: { status: 200 }, via }]);
+    expect(arrows(hops)).toEqual(["main>Gateway", "Gateway>main", "main>Gateway", "Gateway>main"]);
+  });
   test("a card read with no answer claims only the attempt", () => {
     expect(arrows(play2([{ kind: "card", from: "main", to: "aws-agent", text: "No readable Agent Card", detail: "connect ETIMEDOUT", via }]))).toEqual(["main>Gateway"]);
   });

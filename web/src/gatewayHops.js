@@ -39,5 +39,7 @@ export function throughGateway(h, t, state, gateway) {
   if (t.kind === "metadata" && !t.wire && !t.response) return [...out, { ...h, to: h.from }];
   const answered = t.wire?.status ? Number(t.wire.status) < 400 : Boolean(t.response || t.card);
   if (!answered) return [...out, { ...h, to: gateway }];
+  // Sign-in metadata is read from an address on the route's own host, so the gateway answers it; nothing shows the callee was reached.
+  if (t.kind === "metadata") return [...out, { ...h, to: gateway }, gatewayStep(h, gateway, h.from, "The gateway returns the sign-in metadata")];
   return [...out, { ...h, to: gateway }, forward(gateway, h.to, h)];
 }
