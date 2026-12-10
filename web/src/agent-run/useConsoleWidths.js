@@ -71,7 +71,7 @@ export default function useConsoleWidths(labId, { traceCollapsed = false, tokens
   const renderedChat = () => {
     if (chat != null) return chat;
     const measured = grid.current ? Number.parseFloat(getComputedStyle(grid.current).gridTemplateColumns.split(" ")[2]) : NaN;
-    return Math.max(MIN_CHAT, Math.min(maxChat, Math.round(measured || residual * 0.6)));
+    return Math.max(MIN_CHAT, Math.min(maxChat, Math.round(measured || MIN_CHAT)));
   };
   const splitter = {
     className: "console-resize console-evidence-splitter", role: "separator", tabIndex: narrow ? -1 : 0,
@@ -159,12 +159,12 @@ export default function useConsoleWidths(labId, { traceCollapsed = false, tokens
     },
   };
   const handles = { chat: chatResize, evidence: splitter };
-  // Flexible evidence factors make the default 3fr:1fr:1fr exactly 60:20:20 of the
-  // flexible width. The fr unit is required: Chrome rejects a unitless minmax() maximum.
+  // Flexible evidence factors give Agent activity and Active Tokens equal default shares of the remaining width.
+  // The fr unit is required: Chrome rejects a unitless minmax() maximum.
   const traceTrack = traceCollapsed ? "48px" : tokensCollapsed ? "minmax(220px, 1fr)" : `minmax(220px, ${share / 50}fr)`;
   const tokenTrack = tokensCollapsed ? "48px" : traceCollapsed ? "minmax(220px, 1fr)" : `minmax(220px, ${(100 - share) / 50}fr)`;
-  // An explicit width is an exact Chat track, not merely its minimum: Chat trades space with the two evidence panels.
-  const chatTrack = chat == null ? "minmax(240px, 3fr)" : `${chat}px`;
+  // An explicit or default Chat width is an exact track: both evidence panels keep the remaining space.
+  const chatTrack = `${chat ?? MIN_CHAT}px`;
   const template = `260px 12px ${chatTrack} 12px ${traceTrack} 12px ${tokenTrack}`;
   return { grid, handles, template, wide };
 }
@@ -221,8 +221,9 @@ export function useEvidenceHeight(labId, panel, collapsed) {
 export function useDiagramHeight(labId) {
   const phone = useMediaQuery("(max-width: 1100px)");
   const key = `agentRun.console-diagram-height:${labId}`;
+  const initial = phone ? 200 : 240;
   const [height, setHeight] = useState(() => {
-    try { const value = Number(localStorage.getItem(key)); return value >= 160 && value <= 720 ? value : phone ? 200 : 240; } catch { return phone ? 200 : 240; }
+    try { const value = Number(localStorage.getItem(key)); return value >= 160 && value <= 720 ? value : initial; } catch { return initial; }
   });
   const stopDrag = useRef(() => {});
   useEffect(() => () => stopDrag.current(), []);
@@ -255,5 +256,7 @@ export function useDiagramHeight(labId) {
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   };
-  return { height, onKeyDown, onPointerDown };
+  // Dragged past the default, the graph grows with the canvas, up to 2x.
+  const maxZoom = Math.min(2, Math.max(1, height / initial));
+  return { height, maxZoom, onKeyDown, onPointerDown };
 }
