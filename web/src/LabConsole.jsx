@@ -14,12 +14,12 @@ export const stepOf = (hops, live) => ({
 // One ConsoleViews per tab. The lab's persistent ShellBar stays in Shell (externalHeader); the page keeps its own mounted agent, so a
 // switch between Console and Show details never re-runs or loses the conversation. Story needs Show details: while it is on, the
 // view is Details (the remount below reads that choice once, so a visitor can still move afterwards).
-export default function LabConsole({ tab, labId, intro, prompts, usedPrompts, busy, onFill, onAsk, shellBar, agent, run, graph, layoutProps, header }) {
+export default function LabConsole({ tab, labId, intro, prompts, usedPrompts, busy, shellBar, agent, run, graph, layoutProps, header }) {
   const { story } = useSyncExternalStore(subscribe, getSnapshot);
   if (story) { try { window.sessionStorage.setItem(consoleViewKey(labId), JSON.stringify("details")); } catch { /* this page only */ } }
   const onViewChange = useCallback((view, extra) => publishView(tab, view, extra), [tab]);
   useEffect(() => () => forgetTab(tab), [tab]);
   const details = useMemo(() => (slot) => <>{header}{slot}</>, [header]);
   return <ConsoleViews key={story ? "story" : "free"} externalHeader onViewChange={onViewChange} labId={labId} intro={intro} prompts={prompts} usedPrompts={usedPrompts} busy={busy}
-    onFill={onFill} onAsk={onAsk} shellBar={shellBar} agent={agent} run={run} graph={graph} layoutProps={layoutProps} details={details} />;
+    shellBar={shellBar} agent={agent} run={run} graph={graph} layoutProps={layoutProps} details={details} />;
 }

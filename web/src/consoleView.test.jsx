@@ -1,6 +1,6 @@
 // The Console is the first view of each agent tab; Show details opens today's Agent + Evidence page on the same run.
 import React from "react";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import ReviewPage from "./ReviewPage.jsx";
 import TabPage from "./TabPage.jsx";
@@ -54,10 +54,15 @@ describe("the Console opens first on every agent tab", () => {
 });
 
 describe("presets", () => {
-  test("a preset fills the box and sends once; a second press in the same moment sends nothing; a used preset stays highlighted", () => {
+  // Kit contract (shared/agent-run 616d0137, owner 2026-12-09): a preset fills the visible composer, waits the 600 ms fill window,
+  // then submits once through composer.onSubmit; a second press inside that window is locked out.
+  test("a preset fills the box and sends once; a second press in the same moment sends nothing; a used preset stays highlighted", async () => {
     render(<ReviewPage />);
     const preset = within(document.querySelector(".console-prompts")).getByRole("button", { name: "Review access" });
     fireEvent.click(preset); fireEvent.click(preset);
+    expect(submit).not.toHaveBeenCalled();
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
     expect(submit).toHaveBeenCalledTimes(1);
     expect(document.getElementById("input").value).toBe("");          // sent, then cleared, exactly as a typed Send
   });
@@ -138,6 +143,8 @@ describe("a running injection shows its turns as cards, not plain text", () => {
 });
 
 describe("Real mode in the Console (every upstream stubbed)", () => {
+  // The Token chain heading carries the MOCK word in Mock and nothing in Real (the kit dropped its metadata wrapper).
+  const tokenHeading = () => [...document.querySelectorAll("h2.console-label")].find((h) => /Token chain/.test(h.textContent));
   const runOne = () => act(() => {
     const adapter = window.__reviewAdapter;
     adapter.start("Review access", "review");
@@ -148,12 +155,12 @@ describe("Real mode in the Console (every upstream stubbed)", () => {
     window.__uiMode = () => "real";
     render(<ReviewPage />); runOne();
     expect(window.__reviewAdapter.store.run.hops[0].source).toBe("real");
-    expect(document.querySelector(".console-label__metadata")?.textContent).not.toMatch(/MOCK/);
+    expect(tokenHeading().textContent).not.toMatch(/MOCK/);
   });
   test("a Mock run is labelled Mock", () => {
     render(<ReviewPage />); runOne();
     expect(window.__reviewAdapter.store.run.hops[0].source).toBe("mock");
-    expect(document.querySelector(".console-label__metadata")?.textContent).toMatch(/MOCK/);
+    expect(tokenHeading().textContent).toMatch(/MOCK/);
   });
   test("a refused hop is quoted from the run, not invented", () => {
     window.__uiMode = () => "real";
@@ -186,7 +193,7 @@ describe("the lab's ShellBar", () => {
 
 describe("Bedrock scenarios share one question, so the Console names each by its scenario", () => {
   const SCENARIOS = { apikey: { id: "apikey", label: "Stored API key", q: "In two sentences, what makes a shared service account risky?", says: "Key injected." }, own: { id: "own", label: "Own role (A1)", q: "In two sentences, what makes a shared service account risky?", says: "Own role." } };
-  test("each preset is distinct, runs its own scenario once, and only that preset is marked used", () => {
+  test("each preset is distinct, runs its own scenario once, and only that preset is marked used", async () => {
     window.BEDROCK_SCENARIOS = SCENARIOS;
     const click = vi.fn();
     for (const id of Object.keys(SCENARIOS)) { const b = document.createElement("button"); b.dataset.scenario = id; b.addEventListener("click", () => click(id)); document.body.append(b); }
@@ -194,7 +201,7 @@ describe("Bedrock scenarios share one question, so the Console names each by its
     const presets = within(document.querySelector(".console-prompts"));
     expect(presets.getByRole("button", { name: /^Stored API key: In two sentences/ })).toBeTruthy();
     fireEvent.click(presets.getByRole("button", { name: /^Own role \(A1\): In two sentences/ }));
-    expect(click.mock.calls).toEqual([["own"]]);
+    await waitFor(() => expect(click.mock.calls).toEqual([["own"]]));
     expect(document.querySelectorAll(".console-prompt--used")).toHaveLength(1);
     expect(document.querySelector(".console-prompt--used").textContent).toMatch(/Own role/);
     delete window.BEDROCK_SCENARIOS;

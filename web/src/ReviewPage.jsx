@@ -96,7 +96,6 @@ export default function ReviewPage() {
     scope();
     return () => { window.removeEventListener("paad:tab", navigate); observer.disconnect(); };
   }, []);
-  const sentAt = useRef(0);
   const send = (given) => {
     const text = (typeof given === "string" ? given : store.draft).trim(); if (!text || store.busy || !store.legacyInput) return;
     // Every unedited preset preserves the original review, AWS or no-request teaching route.
@@ -109,9 +108,6 @@ export default function ReviewPage() {
     store.setDraft(""); store.legacyInput.value = text; document.getElementById("form")?.requestSubmit(); store.legacyInput.value = "";
   };
   const pick = (item) => { store.setDraft(item.text); setPromptVersion((n) => n + 1); };
-  // A Console preset fills the box, then asks once. The run's own start event lands a moment later, so a second press in that gap is ignored.
-  const justSent = () => Date.now() - sentAt.current < 800;
-  const ask = (text) => { if (justSent()) return; sentAt.current = Date.now(); send(text); };
   const liveHops = store.active?.hops.length ? store.active.hops : store.run.hops;
   // Streaming and completion are the same run; a fresh completion key would flash empty evidence and replay its rows.
   const liveKey = store.run.key;
@@ -158,7 +154,7 @@ export default function ReviewPage() {
   const run = { hops: liveHops, shown: live.shown, live, selected, onSelect: (n) => { authoredSelection.current = n; setSelected(n); }, runKey: liveKey, JsonView: Json, mode: store.mode, decision: denied ? "DENY" : undefined };
   return <div ref={page} id="review-app" className="review-app" data-mode={store.mode} data-evidence={store.run.hops.map((h) => `${h.label} ${h.detail} ${h.response}`).join("\n")}>
     <LabConsole tab="review" labId="privilege-a2a-anthropic-demo" intro={CONSOLE_INTRO} prompts={[...consolePrompts, ...extraPrompts]} usedPrompts={history} busy={busy}
-      onFill={(text) => { if (!justSent()) store.setDraft(text); }} onAsk={ask} shellBar={{}} agent={agent} run={run} graph={graphFor("review", liveHops, narrow)} header={header}
+      shellBar={{}} agent={agent} run={run} graph={graphFor("review", liveHops, narrow)} header={header}
       layoutProps={{ labId: "privilege-a2a-anthropic-demo", onStartOver: reset, evidence }} />
   </div>;
 }
