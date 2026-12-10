@@ -46,7 +46,8 @@ export default function RunObs() {
     reload.current = () => load(false);
     // The record belongs to the mode its run was made in: after a switch, ask again so the server says so, never show it under the other mode.
     const onMode = (e) => { setMode(e.detail && e.detail.mode === "real" ? "real" : "mock"); if (ranRef.current) { clearTimeout(timer.current); load(true); } };
-    const onReset = () => { clearTimeout(timer.current); seq.current += 1; ranRef.current = false; setRan(false); setState(null); };
+    // Reset returns to the first screen: the drawer a run opened (paad:run-done) closes too, so the page is as short as on first load.
+    const onReset = () => { clearTimeout(timer.current); seq.current += 1; ranRef.current = false; setRan(false); setState(null); const d = document.getElementById("run-obs-drawer"); if (d) d.open = false; };
     const onDone = () => {
       ranRef.current = true;
       setRan(true);
