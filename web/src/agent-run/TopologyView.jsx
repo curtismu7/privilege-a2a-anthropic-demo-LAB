@@ -588,7 +588,6 @@ export async function fitConsoleRoutes(flow, root, options = {}) {
 }
 
 // A canvas the visitor drags taller than its default may draw the graph larger; unset (and at the default) a fit stays at most 1:1.
-const zoomCap = (root) => Number(root.closest("[data-max-zoom]")?.dataset.maxZoom) || 1;
 
 function suppliedViewport(flow, root, shrink = false) {
   if (!root || !root.clientWidth || !root.clientHeight) return {};
@@ -618,7 +617,6 @@ function suppliedViewport(flow, root, shrink = false) {
   const fitFloor = Math.max(readableZoom, 0.85);
   // A repeating scaleX such as 5/6 can paint a 12px name at 9.999996px.
   // Quantise the fallback to 0.85 rather than accepting a sub-10px float.
-  const cap = zoomCap(root);
   const fitExtent = (extent) => {
   const minX = Math.min(...extent.map((box) => box.x));
   const maxX = Math.max(...extent.map((box) => box.x + box.width));
@@ -626,7 +624,7 @@ function suppliedViewport(flow, root, shrink = false) {
   const maxY = Math.max(...extent.map((box) => box.y + box.height));
   const scaleX = (width - compass * 2) / Math.max(1, maxX - minX);
   const scaleY = height / Math.max(1, maxY - minY);
-  let nextZoom = Math.max(fitFloor, Math.min(cap, scaleX, scaleY));
+  let nextZoom = Math.max(fitFloor, Math.min(1, scaleX, scaleY));
   let xOffset = (width - (maxX - minX) * nextZoom) / 2 - minX * nextZoom;
   let yOffset = (root.clientHeight - (maxY - minY) * nextZoom) / 2 - minY * nextZoom;
   const inside = (b) => !(b.x * nextZoom + xOffset < 0 || (b.x + b.width) * nextZoom + xOffset > width || b.y * nextZoom + yOffset < 0 || (b.y + b.height) * nextZoom + yOffset > root.clientHeight);
@@ -740,9 +738,8 @@ function routeViewport(flow, root, svgBoxes, options) {
   } : null;
   // React Flow reads a bare number as a RATIO and a pixel inset as "<n>px".
   const pxInsets = insets && Object.fromEntries(Object.entries(insets).map(([side, v]) => [side, `${v}px`]));
-  const cap = zoomCap(root);
-  const proposed = getViewportForBounds(rect, root.clientWidth, root.clientHeight, minZoom, cap, pxInsets || padding);
-  const nextZoom = Math.min(cap, Math.max(minZoom, proposed.zoom));
+  const proposed = getViewportForBounds(rect, root.clientWidth, root.clientHeight, minZoom, 1, pxInsets || padding);
+  const nextZoom = Math.min(1, Math.max(minZoom, proposed.zoom));
   const viewport = { zoom: nextZoom, x: proposed.x, y: proposed.y };
   // Center the complete route and caption bounds even if the preferred minimum clamps the zoom.
   const fitted = getViewportForBounds(rect, root.clientWidth, root.clientHeight, nextZoom, nextZoom, pxInsets || padding);
