@@ -5,7 +5,15 @@
 .review-intro { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-3) 0; }
 .review-intro h1 { font-size: var(--fs-xl); margin: 0; }
 .review-intro p { margin: 0; color: var(--text-body); max-width: 70rem; flex: 1 1 30rem; font-size: var(--fs-sm); }
-#injection-panel-slot .inj { margin-bottom: var(--s-2); }
+#injection-react-slot .inj { margin-bottom: var(--s-2); }
+.tab-settings { padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--border); }
+.tab-settings > summary { cursor: pointer; font-weight: var(--w-bold); min-height: 2rem; }
+.tab-settings[open] > summary { margin-bottom: var(--s-2); }
+/* Model and stand-in replies are always text. Preserve their paragraph and list breaks without interpreting markdown as HTML. */
+.review-app [data-testid="turn-answer-text"], #aws-app [data-testid="turn-answer-text"] { white-space: pre-wrap; }
+/* An open Injection gets its own scrolling area; both the composer and a usable reply region remain above the fold. */
+.agentcol__panel:has(#inj[open]) { max-height: min(12rem, 25dvh); overflow-y: auto; }
+#inj[open] { flex: none; min-height: 0; }
 .injection-turns { display: grid; gap: var(--s-2); }
 .injection-turn { padding: var(--s-2) 0; border-top: 1px solid var(--border); }
 .injection-turn:first-child { border-top: 0; padding-top: 0; }
@@ -22,6 +30,8 @@
 .tab-controls .aws__refuse { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
 .tab-controls .aws__refuse-note { margin-left: 0; }
 @media (max-width:899px) { .review-app { padding-inline: var(--s-2); } .tab-controls .aws__flow, .tab-controls .bedrock__flow { flex-direction: column; gap: var(--s-2); } }
+/* On a short phone, the agent task takes priority over repeating the same four teaching steps already present on Details. */
+@media (max-width:899px) and (max-height:850px) { .review-app .console-journey { display: none; } }
 /* The kit sizes the agent column to its content, which leaves the greeting a 160px window above a tall dock. Lab-owned: give it a floor that still fits the window, so the type box and Send stay on screen. */
 @media (min-width: 900px) { .review-app .agentcol { min-height: min(40rem, calc(100dvh - 16rem)); } }
 .review-intro .who-line { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); max-width: none; }

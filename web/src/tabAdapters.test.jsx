@@ -1,11 +1,13 @@
 import { describe, expect, test, vi } from "vitest";
 import React from "react";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach } from "vitest";
 import { P2_Q1, P2_Q2 } from "./storyScript.js";
 import { TabRunStore, awsHop, bedrockHop } from "./tabAdapters.js";
+import { resetBridge } from "./consoleBridge.js";
 import TabPage from "./TabPage.jsx";
 import ReviewPage from "./ReviewPage.jsx";
+import Shell from "./Shell.jsx";
 
 const revealedModule = await vi.importActual("./agent-run/useRevealedHops.js");
 vi.mock("./agent-run/useRevealedHops.js", () => ({
@@ -31,7 +33,7 @@ afterEach(() => {
   delete window.__reviewAdapter;
   delete window.__storyReviewStore;
   delete window.BEDROCK_SCENARIOS;
-  vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals();
+  vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); resetBridge();
   delete window.__storyAwsStore; delete window.__storyBedrockStore;
   delete window.__tabTestLive;
 });
@@ -66,6 +68,45 @@ describe("AWS and Bedrock evidence mapping", () => {
     expect(JSON.stringify(h)).not.toMatch(/Bearer [A-Za-z0-9_-]{8}/);
     const opaque = awsHop({ kind: "token", token: { kind: "opaque", length: 32 } }, 1, "real");
     expect(opaque.response.body.access_token).toBe("<hidden>");
+  });
+
+  test("keeps the Agent Card response beside, rather than underneath, its redacted credential", () => {
+    const h = awsHop({ kind: "card", detail: "AWS Agent Card", response: '{"name":"AWS agent"}', card: { name: "AWS agent" }, wire: { status: 200 }, token: { kind: "opaque", length: 42 } }, 1, "real");
+    expect(h.response.body.card).toEqual({ name: "AWS agent" });
+    expect(h.response.body.detail.agentResponse).toBe('{"name":"AWS agent"}');
+    expect(h.response.body.detail.body.access_token).toBe("<hidden>");
+  });
+
+  // Check the complete store -> optionally split Gateway hops -> DOM path with every upstream stubbed.
+  test("a stubbed Real AWS run keeps its masked key card and no-delegated-token explanation", async () => {
+    document.body.innerHTML = '<form id="aws-form"><input data-controller-input></form><div class="aws__prompts"></div>';
+    window.sessionStorage.setItem("agentRun.console:privilege-a2a-anthropic-demo-aws", JSON.stringify("console"));
+    window.location.hash = "#aws";
+    vi.stubGlobal("fetch", vi.fn(async () => ({ json: async () => ({ mode: "real", realAvailable: true }) })));
+    render(<><TabPage tab="aws" /><Shell /></>);
+    const a = window.__tabAdapters.aws;
+    act(() => {
+      a.start("What does this agent do?");
+      a.trace({ kind: "delegate", detail: "What does this agent do?", token: { kind: "opaque", length: 42 } }, "stubbed-real");
+      a.trace({ kind: "card", detail: "Stubbed card response", response: '{"name":"Stub agent"}', card: { name: "Stub agent" }, wire: { status: 200 }, token: { kind: "opaque", length: 42 } }, "stubbed-real");
+      a.token("Stubbed answer"); a.finish(true);
+    });
+    act(() => window.__tabTestLive.skip());
+    await waitFor(() => expect(within(document.querySelector(".console-tokens")).getByTestId("agent-keys-only")).toHaveTextContent("no delegated user token was reported"));
+    expect(document.querySelectorAll(".console-tokens .console-token").length).toBeGreaterThan(0);
+    fireEvent.click(document.querySelector(".console-tokens .console-pop"));
+    expect(screen.getByRole("dialog").querySelector("[data-testid=token-card-1]")).toHaveTextContent("Masked by the lab");
+    await waitFor(() => expect(within(screen.getByRole("dialog")).getByTestId("agent-keys-only")).toBeTruthy());
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
+    // Console -> Show details keeps the same mounted store; Sequence is the kit's default evidence view.
+    fireEvent.click(screen.getByRole("button", { name: "Show details" }));
+    await waitFor(() => expect(screen.getByTestId("evidence-column")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("evtab-tokens"));
+    expect(screen.getByTestId("tokens-view")).toBeTruthy();
+    expect(screen.getByTestId("token-card-1")).toHaveTextContent("Masked by the lab");
+    expect(screen.getByTestId("agent-keys-only")).toBeTruthy();
+    const card = a.store.run.hops.find((hop) => hop.kind === "card-hop");
+    expect(card.response.body.detail.agentResponse).toContain("Stub agent");
   });
 
   test("mirrors Bedrock refusals as DENY and transport errors as errors; it is simulated in both modes", () => {

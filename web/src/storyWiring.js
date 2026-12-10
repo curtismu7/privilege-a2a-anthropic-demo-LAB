@@ -280,6 +280,15 @@ export function buildSteps({ captions, host, doc = document, win = window, scrip
         const target = step.target, before = step.before;
         step.before = async () => { await waitForPopout(target, host, s.frameTimeoutMs ?? 10000, 50); await before(); };
       } else step.target = targetFor(doc, s.target, host, win);
+      if (step.target) {
+        const target = step.target, before = step.before;
+        step.before = async () => {
+          const found = typeof target === 'function' ? target() : doc.querySelector(target);
+          // Only the targeted Settings section opens; all other tabs stay closed by default.
+          found?.closest('details.tab-settings')?.setAttribute('open', '');
+          if (before) await before();
+        };
+      }
       // A run's event listeners may enqueue its React commit just after the engine resolves.
       if (['answer', 'second_answer', 'b_denied_blocked'].includes(s.key)) {
         const target = step.target, before = step.before;

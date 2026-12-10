@@ -1,5 +1,7 @@
 import { traceRefusal } from "./reviewAdapter.js";
 import { throughGateway } from "./gatewayHops.js";
+import { appendStreamText } from "./streamText.js";
+import { tokenResponse } from "./tokenResponse.js";
 
 // Presentation-only mirrors of the existing AWS and Bedrock controllers. They never fetch, choose settings or decide an outcome.
 export const AWS_CAST = [
@@ -19,8 +21,9 @@ export function awsHop(t, n, mode) {
   const to = AWS_ACTORS[t.to] || (t.kind === "result" || t.kind === "error" ? "main" : t.kind === "token" ? "main" : t.kind === "card" || t.kind === "delegate" ? "aws" : from);
   const detail = typeof t.detail === "string" ? t.detail : t.detail ? JSON.stringify(t.detail) : "";
   let response = t.response || detail || "";
-  if (t.token?.kind === "jwt") response = { body: { access_token: { header: t.token.header || {}, claims: t.token.claims || t.token.payload || {}, signature: "[masked]" } }, provenance: "Decoded fields only. The raw token and its signature are not returned." };
-  else if (t.token?.kind === "opaque") response = { body: { access_token: "<hidden>" }, provenance: "Opaque credential: the lab never returns its value." };
+  const safeToken = tokenResponse(t.token);
+  // Preserve the Agent Card (or any other recorded response) beside the separately redacted credential.
+  if (safeToken) response = response && typeof response === "object" && !Array.isArray(response) ? { ...response, ...safeToken } : { ...safeToken, ...(response ? { agentResponse: response } : {}) };
   if (t.challenge?.raw) response = { challenge: t.challenge, detail: response };
   if (t.card) response = { card: t.card, detail: response };
   if (t.wire?.status) response = { status: t.wire.status, errorCode: t.wire.errorCode, body: response };
@@ -69,7 +72,7 @@ export class TabRunStore {
     for (const step of steps) a.hops.push({ ...step, n: a.hops.length + 1 });
     this.run = { key: a.id, hops: [...a.hops] }; this.notify(); return a.hops.at(-1);
   }
-  token(text) { const a = this.active; if (!a) return; a.answer = (a.answer || "") + String(text || ""); this.answer = a.answer; this.notify(); }
+  token(text) { const a = this.active; if (!a) return; a.answer = appendStreamText(a.answer, text); this.answer = a.answer; this.notify(); }
   error(text, outcome = "error") {
     const a = this.active; if (!a) return;
     a.answer = String(text || "The request failed."); this.answer = a.answer;

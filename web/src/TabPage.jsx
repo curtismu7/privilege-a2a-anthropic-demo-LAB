@@ -10,6 +10,7 @@ import { Json } from "./components/JsonPane.jsx";
 import { P2_Q1, P2_Q2 } from "./storyScript.js";
 import { TabRunStore, AWS_CAST, BEDROCK_CAST } from "./tabAdapters.js";
 import TabControls from "./TabControls.jsx";
+import TokenEvidence from "./TokenEvidence.jsx";
 
 const CONFIG = {
   aws: {
@@ -200,7 +201,7 @@ export default function TabPage({ tab }) {
     composer={{ kind: "chat", inputId: `${tab}-input`, value: store.draft, onChange: pick, onSubmit: send, running: store.busy, history, placeholder: c.placeholder, maxLength: c.maxLength, step: stepOf(liveHops, live) }} />;
   const evidence = <EvidenceColumn active={!root.current?.hidden} hops={store.run.hops} shown={live.shown} started={store.run.hops.length > 0} stale={Boolean(store.active && !store.active.hops.length && store.run.hops.length)}
     lead={provenance ? <p className="ev-muted" data-testid="evidence-provenance">{provenance}</p> : null}
-    selected={selected} onSelect={(n) => { authoredSelection.current = n; setSelected(n); }} onCloseDetail={() => { authoredSelection.current = null; setSelected(null); }} working={store.busy} JsonView={Json} onReplay={live.replay} flowControls={live} onSkip={live.skip} runKey={store.run.key} real={store.mode === "real" && tab !== "bedrock"} starterCast={c.cast}
+    selected={selected} onSelect={(n) => { authoredSelection.current = n; setSelected(n); }} onCloseDetail={() => { authoredSelection.current = null; setSelected(null); }} working={store.busy} JsonView={Json} onReplay={live.replay} flowControls={live} onSkip={live.skip} runKey={store.run.key} real={store.mode === "real" && tab !== "bedrock"} viewContent={{ tokens: <TokenEvidence hops={store.run.hops} shown={live.shown} mode={store.mode} selected={selected} onSelect={setSelected} /> }} starterCast={c.cast}
     decision={decisionDenied ? { outcome: "DENY", text: "The controller refused this request. Read the actual call and refusal details in the evidence." } : null} />;
   const header = <header className="review-intro"><h1>{c.title}</h1><span className="tag" data-state="ok">{tab === "bedrock" ? "Simulated" : store.mode === "real" ? "Real" : "Mock"}</span><p>{c.intro}</p></header>;
   const consolePrompts = tab === "aws" ? promptItems.map(({ id, text, title }) => ({ id, text, title })) : scenarios.map((s) => ({ id: s.id, text: consoleText(s), title: s.says }));
@@ -210,6 +211,6 @@ export default function TabPage({ tab }) {
   return <div ref={root} id={`${tab}-app`} className={`review-app ${tab}-app`} data-mode={store.mode} data-testid={`${tab}-app`} hidden={document.getElementById(`panel-${tab}`)?.hidden}>
     <LabConsole tab={tab} labId={labId} intro={{ title: c.title, ...c.console }} prompts={consolePrompts} usedPrompts={usedPrompts} busy={store.busy}
       shellBar={{}} agent={agent} run={run} graph={graphFor(tab, liveHops, narrow, legs)} header={header}
-      layoutProps={{ labId, onStartOver: reset, evidence }} />
+      layoutProps={{ labId, onStartOver: reset, evidence }} rootRef={root} />
   </div>;
 }

@@ -144,6 +144,19 @@ describe("buildSteps", () => {
   const host = createHost({});
   const bubbles = (steps, mode, awsLive) => steps.filter((s) => s.type === "bubble" && (!s.modes || s.modes.includes(mode)) && (!s.when || awsLive || s.when() !== false));
 
+  test("opens only the targeted control's Settings disclosure before its bubble", async () => {
+    document.body.innerHTML = '<div id="aws-app"><details class="tab-settings"><summary>Settings</summary><button id="aws-refuse">Try a refused call</button></details></div><details class="tab-settings"><summary>Settings</summary><button id="bedrock-key">Key</button></details>';
+    const step = buildSteps({ captions, host, script: [{ key: "setting", type: "bubble", target: "#aws-refuse" }] })[0];
+    const panels = document.querySelectorAll("details");
+    expect(panels[0].open).toBe(false);
+    expect(panels[1].open).toBe(false);
+    await step.before();
+    expect(panels[0].open).toBe(true);
+    expect(panels[1].open).toBe(false);
+    await step.before();
+    expect(document.querySelector("#aws-refuse").closest("details").open).toBe(true);
+  });
+
   test("every step of the script is built except the ones held back for the next slice", () => {
     const steps = buildSteps({ captions, host });
     expect(steps.map((s) => s.key)).toEqual(STEPS.map((s) => s.key).filter((k) => !NOT_YET.includes(k)));
