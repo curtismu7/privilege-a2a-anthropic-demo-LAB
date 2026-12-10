@@ -147,9 +147,9 @@ export default function ReviewPage() {
   // The classic page named the custodian and the subagent it calls (#who); the same two names and the handoff's state, from the run's own hops.
   const handoff = store.run.hops.find((h) => h.kind === "delegate-hop");
   const [custodian, subagent] = (handoff?.label || "").split(" → ");
-  const handoffState = store.active ? "calling…" : handoff ? (store.run.hops.some((h) => h.verdict === "deny" || h.verdict === "error") ? "failed" : "answered") : null;
+  const handoffState = store.active ? "calling…" : handoff ? (store.run.hops.some((h) => h.verdict === "deny" && /blocked/i.test(h.title)) ? "blocked" : store.run.hops.some((h) => h.verdict === "deny") ? "refused" : store.run.hops.some((h) => h.verdict === "error") ? "failed" : "answered") : null;
   const who = <p className="who-line" data-testid="who-line"><span className="who-role">Custodian</span> <b className="who-name">{custodian || "Concierge"}</b> <span className="who-link">hands off over A2A{handoffState ? ` · ${handoffState}` : " once you ask"}</span> <span className="who-role">Subagent</span> <b className="who-name">{subagent || "Analyst"}</b></p>;
-  const header = <header className="review-intro"><h1>A2A with remote agents</h1><span className="tag" data-state={store.mode === "real" ? "info" : "ok"}>{store.mode === "real" ? "Real" : "Mock"}</span><p>{INTRO}</p>{who}<button type="button" onClick={reset}>Clear conversation</button></header>;
+  const header = <header className="review-intro"><h1>A2A with remote agents</h1><span className="tag" data-state={store.mode === "real" ? "info" : "ok"}>{store.mode === "real" ? "Real" : "Mock"}</span><p>{INTRO}</p>{who}</header>;
   const consolePrompts = p.prompts.map((q, i) => ({ id: `q-${i}`, text: q.q, title: q.description }));
   const extraPrompts = [...(p.aws ? [{ id: "aws", text: p.aws.q, title: p.aws.description }] : []), { id: "help", text: HELP_PROMPT, title: "Read the teaching answer. Nothing runs." }];
   const run = { hops: liveHops, shown: live.shown, live, selected, onSelect: (n) => { authoredSelection.current = n; setSelected(n); }, runKey: liveKey, JsonView: Json, mode: store.mode, decision: denied ? "DENY" : undefined };
