@@ -72,6 +72,19 @@ describe("RunObs (rule 27 panel under the run)", () => {
     expect(screen.queryByTestId("ro-table")).toBeNull();
   });
 
+  test("Reset closes the drawer a run opened, so the page is back to its first-screen height", async () => {
+    vi.stubGlobal("fetch", answer("mock", { record: mockRecord }));
+    const drawer = document.createElement("details"); drawer.id = "run-obs-drawer"; document.body.appendChild(drawer);
+    try {
+      render(<RunObs />);
+      await waitFor(() => expect(screen.getByTestId("ro-empty")).toBeInTheDocument());
+      drawer.open = true;
+      await done();
+      await act(async () => { window.dispatchEvent(new CustomEvent("paad:reset")); });
+      expect(drawer.open).toBe(false);
+    } finally { drawer.remove(); }
+  });
+
   test("Real: the run is read once more after the collector's delay, and Re-read logs reads it again; Mock does neither", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
