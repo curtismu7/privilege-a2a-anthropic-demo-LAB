@@ -20,12 +20,12 @@ const CONFIG = {
     placeholder: "Ask about cloud access", maxLength: 4000, promptGroup: "Suggested questions", cast: AWS_CAST,
     controls: ["aws-mode", "aws-hub", "aws-hub-note", "aws-refuse", "aws-flow"],
     console: {
-      summary: "The main agent calls an agent hosted in AWS through the AI Gateway. Its key belongs to a custodian, and the run shows both the governing route and the actual evidence.",
+      summary: "The main agent calls an AWS agent through the AI Gateway with a custodian's key.",
       steps: [
-        { label: "You ask", text: "Pick a suggested question or type your own, or choose the refused call to see a deliberate refusal." },
-        { label: "The main agent calls out", text: "It presents its agent key to the AI Gateway for the AWS agent." },
-        { label: "Privilege checks the key", text: "The gateway checks the key, its custodian and its grants before the call reaches AWS." },
-        { label: "You inspect the run", text: "Activity and tokens show what was recorded; Show details adds the five evidence views." },
+        { label: "You ask", text: "Ask your own, or try the refused call." },
+        { label: "The main agent calls out", text: "It shows its agent key to the AI Gateway." },
+        { label: "Privilege checks the key", text: "Key, custodian and grants are checked first." },
+        { label: "You inspect the run", text: "Show details adds the five evidence views." },
       ],
       apis: [
         { term: "A2A message/send", description: "The main agent's call to the AWS agent, through the AI Gateway.", example: "POST https://gateway.example/a2a/aws-agent" },
@@ -41,12 +41,12 @@ const CONFIG = {
     placeholder: "Ask a question", maxLength: 4000, promptGroup: "Scenarios", cast: BEDROCK_CAST,
     controls: ["bedrock-key", "bedrock-guard", "bedrock-scenarios", "bedrock-flow", "bedrock-iam"],
     console: {
-      summary: "The gateway signs a model call with its own or an assumed AWS IAM role, or injects a stored Bedrock API key. This teaching run is simulated: no tenant, gateway, AWS service or model is called.",
+      summary: "The gateway signs the model call with an IAM role or a stored key. Simulated: nothing is called.",
       steps: [
-        { label: "You ask", text: "Pick a scenario or type a question; a scenario applies all of its settings first." },
-        { label: "The gateway picks a credential", text: "It uses its own role, an assumed role or a stored Bedrock API key." },
-        { label: "AWS checks the call", text: "STS issues the role session and the Bedrock guardrail inspects the request." },
-        { label: "You inspect the run", text: "Activity and tokens show what was recorded; Show details adds the five evidence views." },
+        { label: "You ask", text: "Pick a scenario, which sets itself up, or ask." },
+        { label: "The gateway picks a credential", text: "Its own role, an assumed role or an API key." },
+        { label: "AWS checks the call", text: "STS issues the session; the guardrail inspects." },
+        { label: "You inspect the run", text: "Show details adds the five evidence views." },
       ],
       apis: [
         { term: "STS AssumeRole", description: "How the gateway obtains short-lived credentials for the role.", example: "POST https://sts.region.example/" },
