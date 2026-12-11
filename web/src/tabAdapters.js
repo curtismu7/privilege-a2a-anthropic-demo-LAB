@@ -23,7 +23,12 @@ export function awsHop(t, n, mode) {
   let response = t.response || detail || "";
   const safeToken = tokenResponse(t.token);
   // Preserve the Agent Card (or any other recorded response) beside the separately redacted credential.
-  if (safeToken) response = { ...withTokenResponse(response, safeToken), ...(response && typeof response !== "object" ? { agentResponse: response } : {}) };
+  if (safeToken) {
+    if (response && typeof response !== "object") {
+      const status = typeof response === "string" && !t.wire?.status ? Number(/^HTTP\/\d(?:\.\d)?\s+(\d{3})/.exec(response)?.[1]) || undefined : undefined;
+      response = { ...withTokenResponse(response, safeToken), ...(status ? { status } : {}) };
+    } else response = withTokenResponse(response, safeToken);
+  }
   if (t.challenge?.raw) response = { challenge: t.challenge, detail: response };
   if (t.card) response = { card: t.card, detail: response };
   if (t.wire?.status) response = { status: t.wire.status, errorCode: t.wire.errorCode, body: response };

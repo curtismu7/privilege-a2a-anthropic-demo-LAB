@@ -13,7 +13,7 @@ export function tokenResponse(token) {
 // Redact the credential together with its recorded response, rather than choosing one and discarding the other.
 export function withTokenResponse(upstream, safeToken) {
   if (!safeToken) return upstream;
-  if (!record(upstream)) return safeToken;
-  const body = record(upstream.body) ? { ...upstream.body, ...safeToken.body } : safeToken.body;
+  if (!record(upstream)) return { ...safeToken, ...(upstream ? { agentResponse: upstream } : {}) };
+  const body = record(upstream.body) ? { ...upstream.body, ...safeToken.body } : { ...safeToken.body, ...(upstream.body ? { agentResponse: upstream.body } : {}) };
   return { ...upstream, ...safeToken, body };
 }

@@ -78,6 +78,17 @@ describe("AWS and Bedrock evidence mapping", () => {
     expect(decoded.response).toEqual({ ...upstream, body: { access_token: { header: { alg: "RS256" }, payload: { sub: "agent" }, signature: "[masked]" }, token_type: "Bearer", expires_in: 300 }, provenance: "Decoded fields only. The raw token and its signature are not returned." });
   });
 
+  test("preserves the actual textual mint response beside validated token evidence and its HTTP status", async () => {
+    const recorded = 'HTTP 200\n{\n  "token_type": "Bearer",\n  "expires_in": 300,\n  "scope": "a2a",\n  "access_token": "(the token itself is not shown)"\n}';
+    const h = awsHop({ kind: "token", text: "Token issued", request: "POST https://issuer.example/as/token.oauth2", response: recorded, wire: { status: 200 }, token: { kind: "opaque", length: 42 } }, 1, "real");
+    expect(h.response.status).toBe(200);
+    expect(h.response.body.agentResponse).toBe(recorded);
+    expect(h.response.body.body.access_token).toBe("<hidden>");
+    expect(h.response.body.body).not.toHaveProperty("token_type");
+    const { callOf, statusOf } = await import("./evidence/calls.js");
+    expect(statusOf(callOf(h))).toBe("200");
+  });
+
   test("keeps the Agent Card response beside, rather than underneath, its redacted credential", () => {
     const h = awsHop({ kind: "card", detail: "AWS Agent Card", response: '{"name":"AWS agent"}', card: { name: "AWS agent" }, wire: { status: 200 }, token: { kind: "opaque", length: 42 } }, 1, "real");
     expect(h.response.body.card).toEqual({ name: "AWS agent" });

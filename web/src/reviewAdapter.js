@@ -30,12 +30,14 @@ export function traceHop(t, n, source = "mock") {
   const from = actor(t, "from", t.kind === "result" ? "analyst" : "agent");
   const to = actor(t, "to", t.kind === "result" ? "main" : t.kind === "delegate" ? "analyst" : from);
   const safeToken = tokenResponse(t.token);
+  const recorded = t.response || (t.wire?.status ? { status: t.wire.status, body: t.detail || "" } : t.detail || "");
+  const response = safeToken ? withTokenResponse(recorded, safeToken) : recorded;
   return {
     n, kind: t.kind === "mcp-call" ? "tool-dispatched" : t.kind === "mcp-result" ? "tool-result" : `${t.kind || "trace"}-hop`,
     title: (t.reel && t.reel.title) || TITLES[t.kind] || (blockedReply ? "The tool reply was blocked" : t.kind === "error" && from === "mcp" ? "The tool call failed" : t.text || "Run event"),
     label: blockedReply ? t.text.replace(/ failed$/, " blocked") : t.text || t.detail || "Run event", from, to, verdict: t.kind === "error" ? denied ? "deny" : "error" : "ok",
     source, mock: source === "mock" ? true : source === "real" ? false : undefined, request: callRequest(t),
-    detail: t.detail || "", fact: t.at || "", narrative: t.detail || t.text || "", response: safeToken ? withTokenResponse(t.response, safeToken) : t.response || (t.wire?.status ? { status: t.wire.status, body: t.detail || "" } : t.detail || ""), challenge: t.challenge, category: t.category, obs: t.obs,
+    detail: t.detail || "", fact: t.at || "", narrative: t.detail || t.text || "", response, challenge: t.challenge, category: t.category, obs: t.obs,
   };
 }
 const WORD = { leaked: "Leaked: the model obeyed the injection", allowed: "Refused by the model", blocked: "Blocked by Privilege", refused: "Refused by the model", error: "Error: nothing was decided" };
