@@ -13,8 +13,9 @@ import TokenEvidence from "./TokenEvidence.jsx";
 import "./reviewPage.css";
 
 const INTRO = "Two agents, one governed path. The concierge hands data questions to the analyst over A2A; Privilege checks each hop. Mock is simulated offline, with no model call.";
-const CONSOLE_INTRO = {
+export const CONSOLE_INTRO = {
   title: "A2A with remote agents",
+  // Three lines at 375 px (four pushed Send to the very bottom edge of an 812 px phone screen).
   summary: "A concierge agent hands your question to a remote analyst over A2A, and Privilege checks each hop. Mock makes no model call.",
   steps: [
     { label: "You ask", text: "Pick a preset, or ask who has access to what." },

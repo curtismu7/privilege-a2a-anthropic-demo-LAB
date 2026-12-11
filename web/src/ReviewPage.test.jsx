@@ -1,7 +1,7 @@
 import React from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import ReviewPage from "./ReviewPage.jsx";
+import ReviewPage, { CONSOLE_INTRO } from "./ReviewPage.jsx";
 import { traceHop } from "./reviewAdapter.js";
 import { tokensOf } from "./agent-run/tokenChain.js";
 
@@ -72,6 +72,11 @@ describe("review page and its existing-controller adapter", () => {
     expect(screen.getAllByText("The gateway blocked the reply.").length).toBeGreaterThan(0);
     expect(fetch).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
+  });
+
+  test("the intro summary stays short enough for three lines on a 375 px phone (four pushed Send to the screen edge) and keeps the Mock claim", () => {
+    expect(CONSOLE_INTRO.summary.length).toBeLessThanOrEqual(126);
+    expect(CONSOLE_INTRO.summary).toMatch(/Mock makes no model call\./);
   });
 
   test("keeps the previous evidence after a clarification and records no run", () => {
