@@ -1,7 +1,7 @@
 import { traceRefusal } from "./reviewAdapter.js";
 import { throughGateway } from "./gatewayHops.js";
 import { appendStreamText } from "./streamText.js";
-import { tokenResponse } from "./tokenResponse.js";
+import { tokenResponse, withTokenResponse } from "./tokenResponse.js";
 
 // Presentation-only mirrors of the existing AWS and Bedrock controllers. They never fetch, choose settings or decide an outcome.
 export const AWS_CAST = [
@@ -23,7 +23,7 @@ export function awsHop(t, n, mode) {
   let response = t.response || detail || "";
   const safeToken = tokenResponse(t.token);
   // Preserve the Agent Card (or any other recorded response) beside the separately redacted credential.
-  if (safeToken) response = response && typeof response === "object" && !Array.isArray(response) ? { ...response, ...safeToken } : { ...safeToken, ...(response ? { agentResponse: response } : {}) };
+  if (safeToken) response = { ...withTokenResponse(response, safeToken), ...(response && typeof response !== "object" ? { agentResponse: response } : {}) };
   if (t.challenge?.raw) response = { challenge: t.challenge, detail: response };
   if (t.card) response = { card: t.card, detail: response };
   if (t.wire?.status) response = { status: t.wire.status, errorCode: t.wire.errorCode, body: response };

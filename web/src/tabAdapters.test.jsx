@@ -70,6 +70,14 @@ describe("AWS and Bedrock evidence mapping", () => {
     expect(opaque.response.body.access_token).toBe("<hidden>");
   });
 
+  test("preserves a recorded token response while replacing only access_token with validated redacted evidence", () => {
+    const upstream = { status: 200, headers: { "content-type": "application/json" }, body: { access_token: "••••", token_type: "Bearer", expires_in: 300 } };
+    const opaque = awsHop({ kind: "token", text: "Token issued", token: { kind: "opaque", length: 42 }, response: upstream }, 1, "real");
+    expect(opaque.response).toEqual({ ...upstream, body: { access_token: "<hidden>", token_type: "Bearer", expires_in: 300 }, provenance: "Opaque credential: the lab never returns its value." });
+    const decoded = awsHop({ kind: "token", text: "Token issued", token: { kind: "jwt", header: { alg: "RS256" }, claims: { sub: "agent" }, signature: "hidden" }, response: upstream }, 2, "real");
+    expect(decoded.response).toEqual({ ...upstream, body: { access_token: { header: { alg: "RS256" }, payload: { sub: "agent" }, signature: "[masked]" }, token_type: "Bearer", expires_in: 300 }, provenance: "Decoded fields only. The raw token and its signature are not returned." });
+  });
+
   test("keeps the Agent Card response beside, rather than underneath, its redacted credential", () => {
     const h = awsHop({ kind: "card", detail: "AWS Agent Card", response: '{"name":"AWS agent"}', card: { name: "AWS agent" }, wire: { status: 200 }, token: { kind: "opaque", length: 42 } }, 1, "real");
     expect(h.response.body.card).toEqual({ name: "AWS agent" });

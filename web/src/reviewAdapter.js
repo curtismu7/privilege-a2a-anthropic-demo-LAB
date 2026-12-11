@@ -1,6 +1,6 @@
 import { throughGateway } from "./gatewayHops.js";
 import { appendStreamText } from "./streamText.js";
-import { tokenResponse } from "./tokenResponse.js";
+import { tokenResponse, withTokenResponse } from "./tokenResponse.js";
 
 let INJECTION_PAYLOAD = "";
 export const setInjectionPayload = (text) => { INJECTION_PAYLOAD = text; };
@@ -35,7 +35,7 @@ export function traceHop(t, n, source = "mock") {
     title: (t.reel && t.reel.title) || TITLES[t.kind] || (blockedReply ? "The tool reply was blocked" : t.kind === "error" && from === "mcp" ? "The tool call failed" : t.text || "Run event"),
     label: blockedReply ? t.text.replace(/ failed$/, " blocked") : t.text || t.detail || "Run event", from, to, verdict: t.kind === "error" ? denied ? "deny" : "error" : "ok",
     source, mock: source === "mock" ? true : source === "real" ? false : undefined, request: callRequest(t),
-    detail: t.detail || "", fact: t.at || "", narrative: t.detail || t.text || "", response: typeof t.response === "object" && t.response && safeToken ? { ...t.response, ...safeToken } : safeToken || t.response || (t.wire?.status ? { status: t.wire.status, body: t.detail || "" } : t.detail || ""), challenge: t.challenge, category: t.category, obs: t.obs,
+    detail: t.detail || "", fact: t.at || "", narrative: t.detail || t.text || "", response: safeToken ? withTokenResponse(t.response, safeToken) : t.response || (t.wire?.status ? { status: t.wire.status, body: t.detail || "" } : t.detail || ""), challenge: t.challenge, category: t.category, obs: t.obs,
   };
 }
 const WORD = { leaked: "Leaked: the model obeyed the injection", allowed: "Refused by the model", blocked: "Blocked by Privilege", refused: "Refused by the model", error: "Error: nothing was decided" };

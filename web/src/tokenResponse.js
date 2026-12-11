@@ -9,3 +9,11 @@ export function tokenResponse(token) {
   if (record(token) && token.kind === "opaque" && Number.isInteger(token.length) && token.length >= 0) return { body: { access_token: "<hidden>" }, provenance: "Opaque credential: the lab never returns its value." };
   return null;
 }
+
+// Redact the credential together with its recorded response, rather than choosing one and discarding the other.
+export function withTokenResponse(upstream, safeToken) {
+  if (!safeToken) return upstream;
+  if (!record(upstream)) return safeToken;
+  const body = record(upstream.body) ? { ...upstream.body, ...safeToken.body } : safeToken.body;
+  return { ...upstream, ...safeToken, body };
+}

@@ -86,6 +86,12 @@ describe("review event adapter", () => {
     expect(hop.response.body).toBe("answer ready");
   });
 
+  test("keeps the corresponding recorded token response while redacting only access_token", async () => {
+    const { traceHop } = await import("./reviewAdapter.js");
+    const hop = traceHop({ kind: "token", text: "Token issued", token: { kind: "opaque", length: 42 }, response: { status: 200, headers: { "content-type": "application/json" }, body: { access_token: "••••", token_type: "Bearer", expires_in: 300 } } }, 1, "real");
+    expect(hop.response).toEqual({ status: 200, headers: { "content-type": "application/json" }, body: { access_token: "<hidden>", token_type: "Bearer", expires_in: 300 }, provenance: "Opaque credential: the lab never returns its value." });
+  });
+
   test("help is a local teaching answer, not a run or replacement for retained evidence", async () => {
     const { ReviewStore } = await import("./reviewAdapter.js");
     const store = new ReviewStore();
