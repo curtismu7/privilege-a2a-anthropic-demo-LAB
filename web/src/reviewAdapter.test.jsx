@@ -86,6 +86,25 @@ describe("review event adapter", () => {
     expect(hop.response.body).toBe("answer ready");
   });
 
+  test("keeps the corresponding recorded token response while redacting only access_token", async () => {
+    const { traceHop } = await import("./reviewAdapter.js");
+    const hop = traceHop({ kind: "token", text: "Token issued", token: { kind: "opaque", length: 42 }, response: { status: 200, headers: { "content-type": "application/json" }, body: { access_token: "••••", token_type: "Bearer", expires_in: 300 } } }, 1, "real");
+    expect(hop.response).toEqual({ status: 200, headers: { "content-type": "application/json" }, body: { access_token: "<hidden>", token_type: "Bearer", expires_in: 300 }, provenance: "Opaque credential: the lab never returns its value." });
+  });
+
+  test("keeps HTTP error evidence and detail when an unsuccessful delegation carries its token", async () => {
+    const { ReviewStore } = await import("./reviewAdapter.js");
+    const { callOf, statusOf } = await import("./evidence/calls.js");
+    for (const wire of [{ status: 502 }, undefined]) {
+      const store = new ReviewStore();
+      store.start("Stubbed delegation error", "review", "real");
+      store.trace({ kind: "delegate", text: "Delegate", request: "POST https://gateway.example/a2a", token: { kind: "opaque", length: 42 } }, "stubbed-real");
+      const hop = store.trace({ kind: "error", from: "analyst", text: "Agent request failed", detail: "HTTP 502 service unavailable", ...(wire ? { wire } : {}) }, "stubbed-real");
+      expect(hop.response).toMatchObject({ body: { access_token: "<hidden>" }, ...(wire ? { body: { access_token: "<hidden>", agentResponse: "HTTP 502 service unavailable" } } : { agentResponse: "HTTP 502 service unavailable" }), provenance: "Opaque credential: the lab never returns its value." });
+      expect(statusOf(callOf(hop))).toBe(wire ? "502" : null);
+    }
+  });
+
   test("help is a local teaching answer, not a run or replacement for retained evidence", async () => {
     const { ReviewStore } = await import("./reviewAdapter.js");
     const store = new ReviewStore();

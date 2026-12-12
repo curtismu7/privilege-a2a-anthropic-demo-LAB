@@ -1,4 +1,6 @@
 import { throughGateway } from "./gatewayHops.js";
+import { appendStreamText } from "./streamText.js";
+import { tokenResponse, withTokenResponse } from "./tokenResponse.js";
 
 let INJECTION_PAYLOAD = "";
 export const setInjectionPayload = (text) => { INJECTION_PAYLOAD = text; };
@@ -27,12 +29,15 @@ export function traceHop(t, n, source = "mock") {
   })[t.kind] || "";
   const from = actor(t, "from", t.kind === "result" ? "analyst" : "agent");
   const to = actor(t, "to", t.kind === "result" ? "main" : t.kind === "delegate" ? "analyst" : from);
+  const safeToken = tokenResponse(t.token);
+  const recorded = t.response || (t.wire?.status ? { status: t.wire.status, body: t.detail || "" } : t.detail || "");
+  const response = safeToken ? withTokenResponse(recorded, safeToken) : recorded;
   return {
     n, kind: t.kind === "mcp-call" ? "tool-dispatched" : t.kind === "mcp-result" ? "tool-result" : `${t.kind || "trace"}-hop`,
     title: (t.reel && t.reel.title) || TITLES[t.kind] || (blockedReply ? "The tool reply was blocked" : t.kind === "error" && from === "mcp" ? "The tool call failed" : t.text || "Run event"),
     label: blockedReply ? t.text.replace(/ failed$/, " blocked") : t.text || t.detail || "Run event", from, to, verdict: t.kind === "error" ? denied ? "deny" : "error" : "ok",
-    source, mock: source === "mock" ? true : source === "real" ? false : undefined, request: callRequest(t), response: t.response || (t.wire?.status ? { status: t.wire.status, body: t.detail || "" } : t.detail || ""),
-    detail: t.detail || "", fact: t.at || "", narrative: t.detail || t.text || "", token: t.token, challenge: t.challenge, category: t.category, obs: t.obs,
+    source, mock: source === "mock" ? true : source === "real" ? false : undefined, request: callRequest(t),
+    detail: t.detail || "", fact: t.at || "", narrative: t.detail || t.text || "", response, challenge: t.challenge, category: t.category, obs: t.obs,
   };
 }
 const WORD = { leaked: "Leaked: the model obeyed the injection", allowed: "Refused by the model", blocked: "Blocked by Privilege", refused: "Refused by the model", error: "Error: nothing was decided" };
@@ -66,7 +71,7 @@ export class ReviewStore {
     for (const step of steps) a.hops.push({ ...step, n: a.hops.length + 1 });
     const h = a.hops.at(-1); this.run = { key: a.id, hops: [...a.hops] }; this.notify(); return h;
   }
-  token(payload) { const a = this.validate(); if (!a) return; const text = typeof payload === "string" ? payload : payload?.text || ""; a.answer = (a.answer || "") + text; this.answer = a.answer; this.notify(); }
+  token(payload) { const a = this.validate(); if (!a) return; const text = typeof payload === "string" ? payload : payload?.text || ""; a.answer = appendStreamText(a.answer, text); this.answer = a.answer; this.notify(); }
   question(text) { const a = this.validate(); if (!a) return null; a.question = true; a.priorRun = { key: this.run.key, hops: [...this.run.hops.filter((h) => !a.hops.includes(h)), ...a.hops] }; a.answer = text; this.answer = text; this.notify(); return a; }
   injectionTurn(t) {
     if (this.active && this.active.kind !== "injection") return;

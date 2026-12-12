@@ -14,5 +14,5 @@ export default function TabControls({ ids, className = "" }) {
       }
     };
   }, [ids.join("\0")]); // ids are fixed server-owned DOM ids
-  return <div ref={host} className={`tab-controls ${className}`} data-testid="tab-controls" />;
+  return <details className="tab-settings" data-testid="tab-settings"><summary>Settings</summary><div ref={host} className={`tab-controls ${className}`} data-testid="tab-controls" /></details>;
 }

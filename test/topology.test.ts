@@ -60,6 +60,16 @@ function responseFor(request: AnthropicRequest): {
   stopReason: 'tool_use' | 'end_turn';
   content: Array<Record<string, unknown>>;
 } {
+  // Some models put prose beside the delegation. That model-round answer and the analyst answer are separate paragraphs.
+  if (request.model === 'test-main' && !hasToolResult(request.messages) && JSON.stringify(request.messages).includes('MODEL-PREAMBLE')) {
+    return {
+      stopReason: 'tool_use',
+      content: [
+        { type: 'text', text: 'The analyst now.' },
+        { type: 'tool_use', id: 'main-preamble', name: 'delegate_to_analyst', input: { question: "Review Carol Nguyen's current entitlements." } },
+      ],
+    };
+  }
   // The local model sometimes answers in text instead of delegating (a refusal, or the delegation written out).
   if (request.model === 'test-main' && !hasToolResult(request.messages) && JSON.stringify(request.messages).includes('REFUSE-TO-DELEGATE')) {
     return { stopReason: 'end_turn', content: [{ type: 'text', text: 'I am sorry, but I cannot help with that.' }] };
@@ -347,6 +357,18 @@ test('main delegates through authenticated A2A, worker calls authenticated MCP, 
     assert.equal(workerCalls.length, 4, 'worker should call Anthropic for tool selection and analysis for each chat');
     assert.ok(mainCalls.every(call => call.authorization === `Bearer ${mainKey}`), 'main Anthropic calls should use the main agent key');
     assert.ok(workerCalls.every(call => call.authorization === `Bearer ${workerKey}`), 'worker Anthropic calls should use the worker agent key');
+
+    // Real SSE regression: one event per model-round answer; the browser concatenates the two exactly once.
+    const preambleResponse = await fetch(`http://127.0.0.1:${mainPort}/chat`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-A2A-BFF-Secret': 'test-bff-shared-secret' },
+      body: JSON.stringify({ message: 'MODEL-PREAMBLE Review my access.', sessionId: 'session-preamble', mode: 'real' }),
+    });
+    assert.equal(preambleResponse.status, 200);
+    const preambleEvents = sseEvents(await preambleResponse.text());
+    const preambleTokens = preambleEvents.filter(event => event.event === 'token').map(event => String(event.data.text));
+    assert.deepEqual(preambleTokens, ['The analyst now.', '\n\nCarol Nguyen has an access grant recorded by the test fixture.']);
+    assert.equal(preambleTokens.join(''), 'The analyst now.\n\nCarol Nguyen has an access grant recorded by the test fixture.');
+    assert.ok(preambleEvents.some(event => event.event === 'done'));
 
     const workerToolResults = workerCalls.flatMap(call => call.request.messages
       .flatMap(message => Array.isArray(message.content) ? message.content : [])
